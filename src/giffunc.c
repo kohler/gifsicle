@@ -80,24 +80,25 @@ Gif_NewColormap(void)
 Gif_Colormap *
 Gif_NewFullColormap(int count, int capacity)
 {
-  Gif_Colormap *gfcm = Gif_New(Gif_Colormap);
-  if (!gfcm || count < 0) {
-    Gif_Delete(gfcm);
-    return 0;
-  }
-  if (count > capacity)
-    capacity = count;
+  Gif_Colormap* gfcm = Gif_New(Gif_Colormap);
+  Gif_Color* col;
   if (capacity < 256)
     capacity = 256;
-  gfcm->ncol = count;
-  gfcm->capacity = capacity;
-  gfcm->col = Gif_NewArray(Gif_Color, capacity);
-  gfcm->refcount = 0;
-  gfcm->user_flags = 0;
-  if (!gfcm->col) {
+  if (count > capacity)
+    capacity = count;
+  col = Gif_NewArray(Gif_Color, capacity);
+  if (count < 0 || !gfcm || !col) {
     Gif_Delete(gfcm);
+    Gif_DeleteArray(col);
     return 0;
   }
+  gfcm->ncol = count;
+  gfcm->capacity = capacity;
+  gfcm->col = col;
+  /* Pixel values can exceed ncol, so make unused colors black, not garbage */
+  memset(gfcm->col, 0, sizeof(Gif_Color) * capacity);
+  gfcm->refcount = 0;
+  gfcm->user_flags = 0;
   return gfcm;
 }
 
@@ -367,7 +368,7 @@ Gif_CopyColormap(Gif_Colormap *src)
   if (!dest)
     return 0;
 
-  memcpy(dest->col, src->col, sizeof(src->col[0]) * src->ncol);
+  memcpy(dest->col, src->col, sizeof(src->col[0]) * src->capacity);
   return dest;
 }
 
@@ -597,10 +598,13 @@ Gif_AddColor(Gif_Colormap *gfcm, Gif_Color *c, int look_from)
       if (GIF_COLOREQ(&gfcm->col[i], c))
         return i;
   if (gfcm->ncol >= gfcm->capacity) {
+    int old_capacity = gfcm->capacity;
     gfcm->capacity *= 2;
     Gif_ReArray(gfcm->col, Gif_Color, gfcm->capacity);
     if (gfcm->col == 0)
       return -1;
+    memset(&gfcm->col[old_capacity], 0,
+           sizeof(Gif_Color) * (gfcm->capacity - old_capacity));
   }
   i = gfcm->ncol;
   gfcm->ncol++;
@@ -614,8 +618,7 @@ Gif_GetImage(Gif_Stream *gfs, int imagenumber)
 {
   if (imagenumber >= 0 && imagenumber < gfs->nimages)
     return gfs->images[imagenumber];
-  else
-    return 0;
+  return 0;
 }
 
 
@@ -711,8 +714,7 @@ Gif_InterlaceLine(int line, int height)
     return line * 4 - ((height & ~1) | 2);
   else if (line > height / 8)
     return line * 8 - ((height & ~3) | 4);
-  else
-    return line * 8;
+  return line * 8;
 }
 
 

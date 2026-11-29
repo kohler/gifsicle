@@ -438,6 +438,8 @@ struct kd3_treepos {
 void kd3_init(kd3_tree* kd3, kcolor (*transform)(int, int, int)) {
     kd3->tree = NULL;
     kd3->ks = Gif_NewArray(kcolor, 256);
+    /* Pixel values can exceed nitems, so make unused colors black */
+    memset(kd3->ks, 0, sizeof(kcolor) * 256);
     kd3->nitems = 0;
     kd3->items_cap = 256;
     kd3->transform = transform ? transform : kc_make8g;
@@ -455,6 +457,8 @@ void kd3_add_transformed(kd3_tree* kd3, kcolor k) {
     if (kd3->nitems == kd3->items_cap) {
         kd3->items_cap *= 2;
         Gif_ReArray(kd3->ks, kcolor, kd3->items_cap);
+        memset(&kd3->ks[kd3->nitems], 0,
+               sizeof(kcolor) * (kd3->items_cap - kd3->nitems));
     }
     kd3->ks[kd3->nitems] = k;
     ++kd3->nitems;

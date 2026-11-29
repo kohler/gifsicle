@@ -179,10 +179,7 @@ ensure_global_color(Gif_Stream *gfs, int c)
 {
   Gif_Colormap *gfcm = gfs->global;
   if (c >= gfcm->ncol) {
-    if (gfcm->capacity < 256) {
-      Gif_ReArray(gfcm->col, Gif_Color, 256);
-      gfcm->capacity = 256;
-    }
+    /* colormaps always have capacity >= 256 */
     for (; gfcm->ncol <= c; gfcm->ncol++)
       GIF_SETCOLOR(&gfcm->col[gfcm->ncol], 0, 0, 0);
   }

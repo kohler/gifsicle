@@ -420,19 +420,14 @@ colormap_image_floyd_steinberg(Gif_Image *gfi, uint8_t *all_new_data,
   kcolor *old_kc;
   wkcolor *err, *err1;
 
-  /* Initialize distances; beware uninitialized colors */
+  /* Initialize distances. Pixel values can exceed old_cm->ncol, but
+     colormap entries past ncol are always initialized (zero when new). */
   assert(old_cm->capacity >= 256);
   old_kc = Gif_NewArray(kcolor, old_cm->capacity);
-  for (i = 0; i < old_cm->ncol; ++i) {
+  for (i = 0; i < 256; ++i) {
       Gif_Color* c = &old_cm->col[i];
       old_kc[i] = kd3_makegfcg(kd3, c);
       c->pixel = kd3_closest_transformed(kd3, old_kc[i], NULL);
-      c->haspixel = 1;
-  }
-  for (i = old_cm->ncol; i < 256; ++i) {
-      Gif_Color* c = &old_cm->col[i];
-      old_kc[i] = kd3_make8g(kd3, 0, 0, 0);
-      c->pixel = 0;
       c->haspixel = 1;
   }
 
@@ -554,19 +549,14 @@ colormap_image_atkinson(Gif_Image *gfi, uint8_t *all_new_data,
   kcolor *old_kc;
   wkcolor *err[3];
 
-  /* Initialize distances; beware uninitialized colors */
+  /* Initialize distances. Pixel values can exceed old_cm->ncol, but
+     colormap entries past ncol are always initialized (zero when new). */
   assert(old_cm->capacity >= 256);
   old_kc = Gif_NewArray(kcolor, old_cm->capacity);
-  for (i = 0; i < old_cm->ncol; ++i) {
+  for (i = 0; i < 256; ++i) {
       Gif_Color* c = &old_cm->col[i];
       old_kc[i] = kd3_makegfcg(kd3, c);
       c->pixel = kd3_closest_transformed(kd3, old_kc[i], NULL);
-      c->haspixel = 1;
-  }
-  for (i = old_cm->ncol; i < 256; ++i) {
-      Gif_Color* c = &old_cm->col[i];
-      old_kc[i] = kd3_make8g(kd3, 0, 0, 0);
-      c->pixel = 0;
       c->haspixel = 1;
   }
 
@@ -976,7 +966,7 @@ try_assign_transparency(Gif_Image *gfi, Gif_Colormap *old_cm, uint8_t *new_data,
   if (transparent < 0)
     return 0;
 
-  if (old_cm && transparent < old_cm->ncol)
+  if (old_cm)
     transp_value = old_cm->col[transparent];
   else
     GIF_SETCOLOR(&transp_value, 0, 0, 0);

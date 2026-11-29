@@ -98,8 +98,11 @@ static void all_colormap_add(const Gif_Colormap* src) {
 
     /* expand dst->col if necessary. This might change dst->col */
     if (all_colormap->ncol + src->ncol >= all_colormap->capacity) {
+        int old_capacity = all_colormap->capacity;
         all_colormap->capacity *= 2;
         Gif_ReArray(all_colormap->col, Gif_Color, all_colormap->capacity);
+        memset(&all_colormap->col[old_capacity], 0,
+               sizeof(Gif_Color) * old_capacity);
     }
 
     for (i = 0; i < src->ncol; ++i) {
