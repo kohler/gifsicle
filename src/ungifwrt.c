@@ -147,7 +147,10 @@ gif_imageline(Gif_Image *gfi, unsigned pos)
 static inline unsigned
 gif_line_endpos(Gif_Image *gfi, unsigned pos)
 {
-  unsigned y = pos / gfi->width;
+  unsigned y;
+  if (gfi->width == 0)
+    return 0;
+  y = pos / gfi->width;
   return (y + 1) * gfi->width;
 }
 

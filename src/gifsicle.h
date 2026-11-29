@@ -353,6 +353,7 @@ Gif_Stream *    merge_frame_interval(Gt_Frameset*, int f1, int f2,
 void            merger_reset(void);
 void            clear_frameset(Gt_Frameset*, int from);
 void            blank_frameset(Gt_Frameset*, int from, int to, int delete_ob);
+void            clip_image_to_screen(Gif_Image*, int sw, int sh);
 
 /*****
  * mode

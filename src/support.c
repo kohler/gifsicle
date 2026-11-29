@@ -1284,6 +1284,22 @@ set_background(Gif_Stream *gfs, Gt_OutputData *output_data)
 
 
 
+/* Clip gfi to an sw x sh screen. A frame entirely outside the screen becomes
+   a transparent 1x1 placeholder inside it, since readers treat a zero width
+   or height as the screen's. The placeholder must not erase anything. */
+void
+clip_image_to_screen(Gif_Image* gfi, int sw, int sh)
+{
+    Gif_ClipImage(gfi, 0, 0, sw, sh);
+    if ((gfi->width == 0 || gfi->height == 0) && sw > 0 && sh > 0) {
+        gfi->left = gfi->left < sw ? gfi->left : sw - 1;
+        gfi->top = gfi->top < sh ? gfi->top : sh - 1;
+        Gif_MakeImageEmpty(gfi);
+        if (gfi->disposal == GIF_DISPOSAL_BACKGROUND)
+            gfi->disposal = GIF_DISPOSAL_ASIS;
+    }
+}
+
 static void
 handle_flip_and_rotate(Gif_Image* desti, Gt_Frame* fr)
 {
@@ -1293,14 +1309,8 @@ handle_flip_and_rotate(Gif_Image* desti, Gt_Frame* fr)
 
     /* Flips and rotations are relative to the logical screen. Parts of
        frames outside the screen are invisible and have no transformed
-       position, so drop them; a frame entirely outside the screen becomes a
-       transparent 1x1 placeholder inside the screen. */
-    Gif_ClipImage(desti, 0, 0, sw, sh);
-    if ((desti->width == 0 || desti->height == 0) && sw > 0 && sh > 0) {
-        desti->left = desti->left < sw ? desti->left : sw - 1;
-        desti->top = desti->top < sh ? desti->top : sh - 1;
-        Gif_MakeImageEmpty(desti);
-    }
+       position, so drop them. */
+    clip_image_to_screen(desti, sw, sh);
 
     if (fr->flip_horizontal)
         flip_image(desti, fr, 0);

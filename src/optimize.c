@@ -405,7 +405,7 @@ initialize_optimizer(Gif_Stream *gfs, int optimize_flags)
   screen_width = gfs->screen_width;
   screen_height = gfs->screen_height;
   for (i = 0; i < gfs->nimages; i++)
-    Gif_ClipImage(gfs->images[i], 0, 0, screen_width, screen_height);
+    clip_image_to_screen(gfs->images[i], screen_width, screen_height);
 
   /* choose background */
   if (gfs->images[0]->transparent < 0
