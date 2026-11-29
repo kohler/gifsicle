@@ -462,7 +462,7 @@ void
 set_frame_change(Clp_Parser* clp, int kind)
 {
   int i;
-  Gt_Frameset *fset;
+  Gt_Frameset *fset, *infs;
   Gt_FrameSpec* gtfspec = (Gt_FrameSpec*) clp->val.cs;
 
   if (set_mode(BLANK_MODE) < 0)
@@ -478,12 +478,15 @@ set_frame_change(Clp_Parser* clp, int kind)
     gtfspec->frame1 = gtfspec->frame2;
     gtfspec->frame2 = i;
   }
-  /* frame specs are relative to the most recent input */
+  /* frame specs are relative to the most recent input, whose frames start
+     at first_input_frame in input_frames (which differs from gtst.frames
+     if the input was inserted into another GIF) */
+  infs = gtst.input_frames ? gtst.input_frames : gtst.frames;
   if (kind == REPLACE_OPT || kind == INSERT_OPT) {
     gtfspec->frame1 += gtst.first_input_frame;
     gtfspec->frame2 += gtst.first_input_frame;
     if (gtfspec->frame1 < gtst.first_input_frame
-        || gtfspec->frame2 >= gtst.frames->count) {
+        || gtfspec->frame2 >= infs->count) {
       stop_error("frame out of range");
       return;
     }
@@ -497,17 +500,17 @@ set_frame_change(Clp_Parser* clp, int kind)
 
    case REPLACE_OPT:
     for (i = gtfspec->frame1; i < gtfspec->frame2; i++)
-      FRAME(gtst.frames, i).use = 0;
+      FRAME(infs, i).use = 0;
     /* We want to use the last frame's delay, but nothing else about it. */
-    FRAME(gtst.frames, i).use = -1;
+    FRAME(infs, i).use = -1;
     /* FALLTHRU */
 
    case INSERT_OPT:
     /* Define a nested frameset (or use an existing one). */
-    fset = FRAME(gtst.frames, gtfspec->frame2).nest;
+    fset = FRAME(infs, gtfspec->frame2).nest;
     if (!fset)
       fset = new_frameset(8);
-    FRAME(gtst.frames, gtfspec->frame2).nest = fset;
+    FRAME(infs, gtfspec->frame2).nest = fset;
 
     /* Later: Merge frames at the end of the nested frameset. */
     mode = INSERTING;
@@ -597,7 +600,8 @@ show_frame(int imagenumber, int usename)
     break;
 
    case DELETING:
-    frame = &FRAME(gtst.frames, gtst.first_input_frame + imagenumber);
+    /* see set_frame_change */
+    frame = &FRAME(gtst.input_frames, gtst.first_input_frame + imagenumber);
     frame->use = 0;
     break;
 
@@ -1286,6 +1290,9 @@ output_frames(void)
 
   gtst.active_next_output = 0;
   clear_frameset(gtst.frames, 0);
+  /* clearing may have freed the input's nested frameset */
+  gtst.input_frames = gtst.frames;
+  gtst.first_input_frame = 0;
 
   /* cropping: clear the 'crop->ready' information, which depended on the last
      input image. */
