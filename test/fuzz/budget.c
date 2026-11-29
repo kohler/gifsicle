@@ -43,10 +43,12 @@ int gifsicle_fuzz_resize_stream(Gif_Stream* gfs, double new_width, double new_he
     Gif_CalculateScreenSize(gfs, 0);
     w = gfs->screen_width;
     h = gfs->screen_height;
-    /* resize_stream reports results too large for a GIF itself */
+    /* the resizer has screen-sized buffers for both the input and the
+       output; resize_stream reports results too large for a GIF itself */
     if (gfs->nimages > 0 && w > 0 && h > 0
-        && resize_dimensions(&w, &h, new_width, new_height, flags) == 0
-        && over_budget(gfs, w, h))
+        && (over_budget(gfs, w, h)
+            || (resize_dimensions(&w, &h, new_width, new_height, flags) == 0
+                && over_budget(gfs, w, h))))
         return -1;
     return resize_stream(gfs, new_width, new_height, flags, method,
                          scale_colors, nthreads);

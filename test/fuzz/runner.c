@@ -201,8 +201,9 @@ typedef struct {
 } gif_scan;
 
 /* Scan the GIF at the start of `p` as gifsicle's lenient reader would: skip
-   up to 20 unknown block bytes, and stop at anything else. Returns the
-   length through the trailer, or 0 if there is no trailer. */
+   up to 20 unknown block bytes, and stop at the 21st. Returns the length
+   through the trailer or that 21st byte (gifsicle --multifile reads the next
+   GIF from there), or 0 if the GIF is truncated. */
 static size_t scan_gif(const uint8_t* p, size_t n, gif_scan* s) {
     size_t pos = 13;
     int unknown = 0;
@@ -235,7 +236,7 @@ static size_t scan_gif(const uint8_t* p, size_t n, gif_scan* s) {
         } else if (p[pos] == '!')
             pos += 2;
         else if (++unknown > 20)
-            return 0;
+            return pos + 1;
         else {
             ++pos;
             continue;
