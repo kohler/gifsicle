@@ -11,10 +11,11 @@
 
    So gifsicle.c, compiled with GIFSICLE_FUZZ_HOOK_CALLS (see inprocess.h),
    calls these wrappers instead of the operations whose cost grows with the
-   screen size. A wrapper whose operation would exceed the budget skips it
-   and sets fuzz_over_budget, and runner.c ignores the run. Each wrapper
-   first calls Gif_CalculateScreenSize(gfs, 0), as the operation it wraps
-   does, so a run within the budget behaves exactly as it would otherwise. */
+   screen size or the number of pixels. A wrapper whose operation would
+   exceed the budget skips it and sets fuzz_over_budget, and runner.c
+   ignores the run. Wrappers of operations that use the screen size first
+   call Gif_CalculateScreenSize(gfs, 0), as those operations do, so a run
+   within the budget behaves exactly as it would otherwise. */
 
 #include <config.h>
 #include "runner.h"
@@ -66,4 +67,19 @@ int gifsicle_fuzz_full_unoptimize(Gif_Stream* gfs, int flags) {
     if (over_budget(gfs, gfs->screen_width, gfs->screen_height))
         return 1;
     return Gif_FullUnoptimize(gfs, flags);
+}
+
+/* Mapping to a new colormap, especially with dithering, costs time for every
+   image pixel. Unoptimizing and frame selection can multiply the input's
+   pixels. */
+void gifsicle_fuzz_colormap_stream(Gif_Stream* gfs, Gif_Colormap* new_cm,
+                                   Gt_OutputData* od, int allow_shrink) {
+    unsigned long long px = 0;
+    int i;
+    for (i = 0; i < gfs->nimages; ++i)
+        px += (unsigned long long) gfs->images[i]->width * gfs->images[i]->height;
+    if (px > FUZZ_MAX_TOTAL_PIXELS)
+        fuzz_over_budget = 1;
+    else
+        colormap_stream(gfs, new_cm, od, allow_shrink);
 }

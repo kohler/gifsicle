@@ -47,6 +47,7 @@ FILE* gifsicle_fuzz_popen(const char* command, const char* mode);
 #define resize_stream gifsicle_fuzz_resize_stream
 #define optimize_fragments gifsicle_fuzz_optimize_fragments
 #define Gif_FullUnoptimize gifsicle_fuzz_full_unoptimize
+#define colormap_stream gifsicle_fuzz_colormap_stream
 #endif
 
 #ifdef __cplusplus
