@@ -248,11 +248,9 @@ read_image_data(Gif_Context *gfc, Gif_Reader *grr)
   if (min_code_size >= GIF_MAX_CODE_BITS) {
     gif_read_error(gfc, 1, "image corrupted, min_code_size too big");
     min_code_size = GIF_MAX_CODE_BITS - 1;
-  } else if (min_code_size < 2) {
-    gif_read_error(gfc, 1, "image corrupted, min_code_size too small");
-    min_code_size = 2;
-  } else if (min_code_size > 8) {
-    /* nonstandard; strict decoders reject it, so record a silent warning */
+  } else if (min_code_size < 2 || min_code_size > 8) {
+    /* nonstandard; strict decoders reject it, so record a silent warning.
+       Browsers decode min_code_size 0 and 1 as given. */
     ++gfc->errors[0];
   }
   clear_code = 1 << min_code_size;
@@ -361,7 +359,9 @@ read_image_data(Gif_Context *gfc, Gif_Reader *grr)
        when we're reading at the end of a GIF) */
     if (next_code != clear_code) {
       next_code++;
-      if (next_code == CUR_BUMP_CODE) {
+      /* >=, not ==: with min_code_size 0, next_code starts past
+         CUR_BUMP_CODE */
+      if (next_code >= CUR_BUMP_CODE) {
         if (bits_needed < GIF_MAX_CODE_BITS)
           bits_needed++;
         else
