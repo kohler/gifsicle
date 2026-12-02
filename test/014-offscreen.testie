@@ -8,6 +8,12 @@ gifsicle --no-warnings --rotate-270 offscreen2.gif | gifsicle -I
 gifsicle --no-warnings --crop 1,1+0x0 offscreen4.gif | gifsicle -I
 gifdiff offscreen2.gif offscreen2.gif && echo gifdiff same
 gifsicle --no-warnings --crop-transparency --flip-vertical offscreen5.gif | gifsicle -I
+# a frame flipped or rotated entirely off the screen becomes a placeholder
+# without background disposal, which would erase a pixel it never drew
+gifsicle --no-warnings --flip-horizontal offbg.gif | gifsicle -I "#1"
+gifsicle --no-warnings --rotate-90 offbg.gif | gifsicle -I "#1"
+# off-screen frames are valid when optimization gives up
+gifsicle --no-warnings -O2 fallback.gif | gifsicle -I "#3"
 
 %file -e offscreen1.gif
 R0lGODlhAQABAID/AMDAwAAAAAAALAAAAAABAAUA+f////////8AAgIiADsAIfkEAQAAAAAsAAAA
@@ -27,6 +33,34 @@ AAIAAAIEFEVRBQA7
 
 %file -e offscreen5.gif
 R0lGODlhBAAEAIEAAAAAAP8AAAD/AAAA/yH5BAEAAAAALAAAAAAEAAQAAAINBEEQBEEQBEEQBEEQBQA7
+
+%file -e offbg.gif
+R0lGODlhBAAEAPEAAAAAAP8AAAD/AAAA/yH5BAAAAAAALAAAAAAEAAQAAAIEjI8ZBQAh+QQIAAAA
+ACwKAAoAAgACAAACApRVACH5BAAAAAAALAAAAAABAAEAAAICXAEAOw==
+
+%file -e fallback.gif
+R0lGODlhEAARAPcAAAAA/wEH/gIO/QMV/AQc+wUj+gYq+Qcx+Ag49wk/9gpG9QtN9AxU8w1b8g5i
+8Q9p8BBw7xF37hJ+7ROF7BSM6xWT6haa6Reh6Bio5xmv5hq25Ru95BzE4x3L4h7S4R/Z4CDg3yHn
+3iLu3SP13CT82yUD2iYK2ScR2CgY1ykf1iom1Sst1Cw00y070i5C0S9J0DBQzzFXzjJezTNlzDRs
+yzVzyjZ6yTeByDiIxzmPxjqWxTudxDykwz2rwj6ywT+5wEDAv0HHvkLOvUPVvETcu0XjukbquUfx
+uEj4t0n/tkoGtUsNtEwUs00bsk4isU8psFAwr1E3rlI+rVNFrFRMq1VTqlZaqVdhqFhop1lvplp2
+pVt9pFyEo12Lol6SoV+ZoGCgn2GnnmKunWO1nGS8m2XDmmbKmWfRmGjYl2nflmrmlWvtlGz0k237
+km4CkW8JkHAQj3EXjnIejXMljHQsi3UzinY6iXdBiHhIh3lPhnpWhXtdhHxkg31rgn5ygX95gICA
+f4GHfoKOfYOVfISce4WjeoaqeYexeIi4d4m/dorGdYvNdIzUc43bco7icY/pcJDwb5H3bpL+bZMF
+bJQMa5UTapYaaZchaJgoZ5kvZpo2ZZs9ZJxEY51LYp5SYZ9ZYKBgX6FnXqJuXaN1XKR8W6WDWqaK
+WaeRWKiYV6mfVqqmVautVKy0U627Uq7CUa/JULDQT7HXTrLeTbPlTLTsS7XzSrb6SbcBSLgIR7kP
+RroWRbsdRLwkQ70rQr4yQb85QMBAP8FHPsJOPcNVPMRcO8VjOsZqOcdxOMh4N8l/NsqGNcuNNMyU
+M82bMs6iMc+pMNCwL9G3LtK+LdPFLNTMK9XTKtbaKdfhKNjoJ9nvJtr2Jdv9JNwEI90LIt4SId8Z
+IOAgH+EnHuIuHeM1HOQ8G+VDGuZKGedRGOhYF+lfFupmFettFOx0E+17Eu6CEe+JEPCQD/GXDvKe
+DfOlDPSsC/WzCva6CffBCPjIB/nPBvrWBfvdBPzkA/3rAv7yAf/5ACH5BAEAAP8ALAAAAAAQABEA
+AAj/AAEIHEiwoMAAAgYQKGDgAIIEChYwaODgAYQIEiZQqGDhAoYMGjZw6ODhA4gQIkaQKGHiBIoU
+KlawaOHiBYwYMmbQqGHjBo4cOnbw6OHjB5AgQoYQKWLkCJIkSpYwaeLkCZQoUqZQqWLlCpYsWrZw
+6eLlC5gwYsaQKWPmDJo0atawaePmDZw4cubQqWPnDp48evbw6ePnD6BAggYRKmToEKJEihYxauTo
+EaRIkiZRqmTpEqZMmjZx6uTpE6hQokaRKmXqFKpUqlaxauXqFaxYsmbRqmXrFq5cunbx6uXrF7Bg
+woYRK2bsGLJkypYxa+bsGbRo0qZRq2btGrZs2rZxKuvm7Ru4cOLGkStn7hy6dOrWsWvn7h28ePLm
+0atn7x6+fPrsw08//vwTEAAh+QQNAAAAACwAAAEAEAAQAAAIHQD/CRxIsKDBgwgTKlzIsKHDhxAj
+SpxIsaLFgQEBACH5BAAAAAAALAAAAAABAAEAAAgEAP8FBAAh+QQAAAAAACxkAGQAAgACAAAIBwAD
+CBhAICAAOw==
 
 %expect stdout
 * <stdin> 2 images
@@ -74,3 +108,20 @@ gifdiff same
   global color table [2]
   background 0
   + image #0 1x1 transparent 0
+* <stdin> 3 images
+  logical screen 4x4
+  global color table [4]
+  background 0
+  + image #1 1x1 at 0,3 transparent 0
+    disposal asis
+* <stdin> 3 images
+  logical screen 4x4
+  global color table [4]
+  background 0
+  + image #1 1x1 at 0,3 transparent 0
+    disposal asis
+* <stdin> 4 images
+  logical screen 16x17
+  global color table [256]
+  background 0
+  + image #3 1x1 at 15,16 transparent 0

@@ -10,6 +10,12 @@ for f in trail trailblock noeoi extrapix mcs9; do
   gifsicle --no-warnings --conserve-memory --colors=256 $f.gif -o $f.out
   if cmp -s $f.out good.out; then echo "$f: rewritten"; else echo "$f: copied"; fi
 done
+# min code sizes 0 and 1 are nonstandard, but decode as given
+for f in mcs0 mcs1; do
+  gifsicle --no-warnings --conserve-memory --colors=256 $f.gif -o $f.out 2>&1
+  gifsicle --no-warnings --conserve-memory --colors=256 ${f}ref.gif -o ${f}ref.out
+  if cmp -s $f.out ${f}ref.out; then echo "$f: same"; else echo "$f: different"; fi
+done
 
 %file -e good.gif
 R0lGODlhBAABAIAAAAAAAP///ywAAAAABAABAAACAkRcADs=
@@ -38,6 +44,18 @@ R0lGODlhBAABAIAAAAAAAP///yH/ACwAAAAABAABAAACAkRcADs=
 %file -e gcezero.gif
 R0lGODlhBAABAIAAAAAAAP///yH5ACwAAAAABAABAAACAkRcADs=
 
+%file -e mcs0.gif
+R0lGODlhBAACAIAAAAAAAP///ywAAAAABAACAAAAAs0JADs=
+
+%file -e mcs0ref.gif
+R0lGODlhBAACAIAAAAAAAP///ywAAAAABAACAAACA4RvBQA7
+
+%file -e mcs1.gif
+R0lGODlhCAAFAIAAAAAAAP///ywAAAAACAAFAAABCpIQV5dmVAqlOQAAOw==
+
+%file -e mcs1ref.gif
+R0lGODlhCAAFAIAAAAAAAP///ywAAAAACAAFAAACCkRikJeLaA5TqxYAOw==
+
 %expect stdout
 gifsicle:appzero.gif: warning: bad application extension identifier
 * appzero.gif 1 image
@@ -63,3 +81,5 @@ trailblock: rewritten
 noeoi: rewritten
 extrapix: rewritten
 mcs9: rewritten
+mcs0: same
+mcs1: same

@@ -1,5 +1,9 @@
 %script
 gifsicle one.gif rich.gif --insert-before "#1" "#0" | gifsicle -I | grep image
+# frame changes after --insert-before apply to the inserted GIF
+gifsicle rich.gif --insert-before "#1" rich.gif --delete "#1" | gifsicle -I | grep image
+gifsicle rich.gif --insert-before "#1" rich.gif --insert-before "#2" rich.gif "#1" | gifsicle -I | grep image
+gifsicle one.gif --insert-before "#0" rich.gif --delete "#0" --append one.gif | gifsicle -I | grep image
 
 %file -e one.gif
 R0lGODlhBAAEAPEAAAAAAP8AAAD/AAAA/ywAAAAABAAEAAAIJwABAAQAEABAAAABAAQAEABAAAABAAQAEABAAAABAAQAEABAAAADAgA7
@@ -14,3 +18,22 @@ R0lGODlhBAAEAPEAAP8AAP+AAP//AAAAACHOAUEAIf4CQ0EAIQECWEEAIf8LQVBQQVBQQVAxLjAFZGF0
   + image #2 #A 4x4
   + image #3 #B 4x4
   + image #4 4x4
+* <stdin> 5 images
+  + image #0 #A 4x4
+  + image #1 #A 4x4
+  + image #2 4x4
+  + image #3 #B 4x4
+  + image #4 4x4
+* <stdin> 7 images
+  + image #0 #A 4x4
+  + image #1 #A 4x4
+  + image #2 #B 4x4
+  + image #3 #B 4x4
+  + image #4 4x4
+  + image #5 #B 4x4
+  + image #6 4x4
+* <stdin> 4 images
+  + image #0 #B 4x4
+  + image #1 4x4
+  + image #2 4x4
+  + image #3 4x4
