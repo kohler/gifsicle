@@ -268,11 +268,24 @@ merge_image(Gif_Stream *dest, Gif_Stream *src, Gif_Image *srci,
   imagecm = srci->local ? srci->local : src->global;
   imagecm_ncol = imagecm ? imagecm->ncol : 0;
   merge_image_input_colors(inused, srci);
-  for (i = imagecm_ncol; i != 256; ++i)
-      if (inused[i]) {
-          lwarning(srcfr->input_filename, "some colors undefined by colormap");
-          break;
+  for (i = 255; i >= imagecm_ncol && !inused[i]; --i) {
+  }
+  if (i >= imagecm_ncol) {
+      /* Show colors undefined by the colormap as black, as Chrome does, by
+         adding them to the input colormap. */
+      int j;
+      lwarning(srcfr->input_filename, "some colors undefined by colormap");
+      if (!imagecm) {
+          imagecm = src->global = Gif_NewFullColormap(0, 256);
+          imagecm->refcount = 1;
       }
+      for (j = imagecm_ncol; j <= i; ++j) {
+          GIF_SETCOLOR(&imagecm->col[j], 0, 0, 0);
+          imagecm->col[j].haspixel = inused[j];
+          imagecm->col[j].pixel = 256;
+      }
+      imagecm->ncol = imagecm_ncol = i + 1;
+  }
 
   /* map[old_pixel_value] == new_pixel_value */
   for (i = 0; i < 256; i++)
@@ -293,12 +306,6 @@ merge_image(Gif_Stream *dest, Gif_Stream *src, Gif_Image *srci,
               map[i] = localcm->ncol;
               localcm->col[localcm->ncol] = imagecm->col[i];
               ++localcm->ncol;
-          }
-      /* Undefined colors map to 0, so make sure color 0 exists. */
-      for (i = imagecm_ncol; i != 256 && localcm->ncol == 0; ++i)
-          if (inused[i]) {
-              GIF_SETCOLOR(&localcm->col[0], 0, 0, 0);
-              localcm->ncol = 1;
           }
   }
 
