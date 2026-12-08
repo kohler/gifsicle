@@ -1,0 +1,41 @@
+%script
+# Doubling blocks of colors far apart in the colormap, the weighted resize
+# methods look the same as point sampling: every output pixel is closest to
+# the input pixel it samples. Frame #1 is a partial frame.
+for m in catrom mitchell lanczos2 lanczos3; do
+  for s in 2 2x1 1x2; do
+    gifsicle --resize-method=point --scale $s blocks.gif -o point.gif
+    gifsicle --resize-method=$m --scale $s blocks.gif -o weighted.gif
+    gifdiff point.gif weighted.gif && echo "$m $s same"
+  done
+done
+
+# A solid color keeps its color through extreme changes in shape.
+gifsicle --crop 0,0+1x1 blocks.gif '#0' -o dot.gif
+gifsicle --resize-method=point --resize 1x5000 dot.gif -o tall.gif
+gifsicle --resize-method=point --resize 5000x1 dot.gif -o point.gif
+for m in catrom mitchell lanczos2 lanczos3; do
+  gifsicle --resize-method=$m --resize 5000x1 tall.gif -o weighted.gif
+  gifdiff point.gif weighted.gif && echo "$m tall to wide same"
+done
+
+%file -e blocks.gif
+R0lGODlhCAAGAIEAAP8AAAD/AAAA/////yH5BAQKAAAALAAAAAAIAAYAAAIlBEEwDMMwBEEwDMMwFEVRHEcQFEVRHEcQDEMQBEFRDEMQBEFRBQAh+QQECgAAACwDAAIAAwACAAACBRxHURxXADs=
+
+%expect stdout
+catrom 2 same
+catrom 2x1 same
+catrom 1x2 same
+mitchell 2 same
+mitchell 2x1 same
+mitchell 1x2 same
+lanczos2 2 same
+lanczos2 2x1 same
+lanczos2 1x2 same
+lanczos3 2 same
+lanczos3 2x1 same
+lanczos3 1x2 same
+catrom tall to wide same
+mitchell tall to wide same
+lanczos2 tall to wide same
+lanczos3 tall to wide same
