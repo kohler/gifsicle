@@ -33,7 +33,8 @@ EXTRA_DIST = COPYING README.md NEWS.md \
 	test/021-resizetransparent.testie \
 	test/022-threadresize.testie \
 	test/023-resizeonecolor.testie \
-	test/024-undefinedcolors.testie
+	test/024-undefinedcolors.testie \
+	test/025-resizetransparentslot.testie
 
 gifsicle: config.h
 	@cd src && $(MAKE) gifsicle

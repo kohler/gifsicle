@@ -13,6 +13,6 @@ R0lGODlhCAABAIAAAP8AAAAA/yH5BAEAAAIALAAAAAAIAAEAAAIDRIxRADs=
 same
   logical screen 4x1
   global color table [4]
-  |   0: #FF0000       1: #0000FF       2: #BC00BC       3: #BC00BC
+  |   0: #FF0000       1: #0000FF       2: #000000       3: #BC00BC
   background 0
   + image #0 4x1 transparent 2

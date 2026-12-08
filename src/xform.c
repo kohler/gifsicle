@@ -783,15 +783,6 @@ static int scale_image_add_colors(scale_context* sctx, Gif_Image* gfo) {
            again. */
         if (Gif_FindColor(gfcm, &gfc) >= 0)
             continue;
-        /* The transparent index can't hold an opaque color; give it a
-           disabled placeholder. */
-        if (gfcm->ncol == sctx->gfi->transparent) {
-            Gif_AddColor(gfcm, &gfc, gfcm->ncol);
-            kd3_add8g(sctx->kd3, gfc.gfc_red, gfc.gfc_green, gfc.gfc_blue);
-            kd3_disable(sctx->kd3, sctx->gfi->transparent);
-            if (gfcm->ncol == sctx->scale_colors)
-                break;
-        }
         Gif_AddColor(gfcm, &gfc, gfcm->ncol);
         kd3_add8g(sctx->kd3, gfc.gfc_red, gfc.gfc_green, gfc.gfc_blue);
         ++nadded;
@@ -1433,13 +1424,20 @@ resize_stream(Gif_Stream* gfs,
         && method != SCALE_METHOD_LANCZOS3 && method != SCALE_METHOD_MITCHELL)
         method = SCALE_METHOD_POINT;
 
-    /* Opaque output pixels need a color other than the transparent one. */
+    /* Opaque output pixels need a color other than the transparent one.
+       Colors added by --resize-colors must not land at a transparent
+       index, so extend colormaps past them with black, which is how
+       pixels with no color display. */
     for (i = 0; i < gfs->nimages; ++i) {
         Gif_Image* gfi = gfs->images[i];
         Gif_Colormap* gfcm = gfi->local ? gfi->local : gfs->global;
         if (gfcm && gfcm->ncol == 1 && gfi->transparent == 0) {
             Gif_Color gfc = gfcm->col[0];
             Gif_AddColor(gfcm, &gfc, -1);
+        }
+        while (gfcm && scale_colors > 0 && gfcm->ncol <= gfi->transparent) {
+            Gif_Color black = {0, 0, 0, 0, 0};
+            Gif_AddColor(gfcm, &black, -1);
         }
     }
 

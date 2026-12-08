@@ -1,0 +1,18 @@
+%script
+# Resizing to 1x1 mixes red and white. Frame #1's transparent index, 2, is
+# past the end of the 2-color colormap; the mixed color that frame #0 adds
+# must not land there, or frame #1 can't use it.
+gifsicle --resize-colors=8 --resize 1x1 two.gif -o out.gif
+gifsicle -U out.gif '#1' | gifsicle -O1 | gifsicle --cinfo
+
+%file -e two.gif
+R0lGODlhAQACAIAAAP8AAP///yH5BAgKAAAALAAAAAABAAIAAAICRAoAIfkEAQoAAgAsAAAAAAEAAgAAAgJECgA7
+
+%expect stdout
+* <stdin> 1 image
+  logical screen 1x1
+  global color table [2]
+  |   0: #FFBCBC       1: #000000
+  background 0
+  + image #0 1x1
+    disposal asis delay 0.10s
