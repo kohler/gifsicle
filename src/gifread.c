@@ -33,9 +33,8 @@ typedef struct {
   uint16_t height;
 
   uint8_t *image;
-  uint8_t *maximage;
-
-  unsigned decodepos;
+  unsigned long imagesize;
+  unsigned long decodepos;
 
   Gif_Image* gfi;
   Gif_ReadErrorHandler handler;
@@ -169,18 +168,23 @@ one_code(Gif_Context *gfc, Gif_Code code)
 {
   uint8_t *suffixes = gfc->suffix;
   Gif_Code *prefixes = gfc->prefix;
-  uint8_t *ptr;
-  int lastsuffix = 0;
-  int codelength = gfc->length[code];
+  int lastsuffix = 0, codelength = gfc->length[code];
+  unsigned long decodepos;
 
-  gfc->decodepos += codelength;
-  ptr = gfc->image + gfc->decodepos;
+  if (gfc->decodepos > gfc->imagesize) {
+    /* so far beyond end of image that we don't care about pixel content */
+    unsigned long left = (unsigned long) -1 - gfc->decodepos;
+    gfc->decodepos += left < (unsigned long) codelength ? left : codelength;
+    return 0;
+  }
+
+  decodepos = gfc->decodepos = gfc->decodepos + codelength;
   while (codelength > 0) {
       lastsuffix = suffixes[code];
       code = prefixes[code];
-      --ptr;
-      if (ptr < gfc->maximage)
-          *ptr = lastsuffix;
+      --decodepos;
+      if (decodepos < gfc->imagesize)
+          gfc->image[decodepos] = lastsuffix;
       --codelength;
   }
 
@@ -240,8 +244,6 @@ read_image_data(Gif_Context *gfc, Gif_Reader *grr)
 
   int min_code_size;
   int bits_needed;
-
-  gfc->decodepos = 0;
 
   min_code_size = gifgetbyte(grr);
   GIF_DEBUG(("\n\nmin_code_size(%d) ", min_code_size));
@@ -352,7 +354,7 @@ read_image_data(Gif_Context *gfc, Gif_Reader *grr)
     /* Special processing if code == next_code: we didn't know code's final
        suffix when we called one_code, but we do now. */
     /* 7.Mar.2014 -- Avoid error if image has zero width/height. */
-    if (code == next_code && gfc->image + gfc->decodepos <= gfc->maximage)
+    if (code == next_code && gfc->decodepos <= gfc->imagesize)
       gfc->image[gfc->decodepos - 1] = gfc->suffix[next_code];
 
     /* Increment next_code except for the 'clear_code' special case (that's
@@ -384,19 +386,21 @@ read_image_data(Gif_Context *gfc, Gif_Reader *grr)
 
   /* zero-length block reached. */
  zero_length_block: {
-      long delta = (long) (gfc->maximage - gfc->image) - (long) gfc->decodepos;
       char buf[BUFSIZ];
-      if (delta > 0) {
-          snprintf(buf, sizeof(buf), "missing %ld %s of image data", delta,
-                   delta == 1 ? "pixel" : "pixels");
+      if (gfc->imagesize > gfc->decodepos) {
+          snprintf(buf, sizeof(buf), "missing %lu %s of image data",
+                   gfc->imagesize - gfc->decodepos,
+                   gfc->decodepos + 1 == gfc->imagesize ? "pixel" : "pixels");
           gif_read_error(gfc, 1, buf);
-          memset(&gfc->image[gfc->decodepos], 0, delta);
-      } else if (delta < -1) {
+          memset(&gfc->image[gfc->decodepos], 0, gfc->imagesize - gfc->decodepos);
+      } else if (gfc->decodepos > gfc->imagesize + 1) {
           /* One pixel of superfluous data is OK; that could be the
              code == next_code case. */
-          snprintf(buf, sizeof(buf), "%ld superfluous pixels of image data", -delta);
+          snprintf(buf, sizeof(buf), "%s%lu superfluous pixels of image data",
+                   gfc->decodepos == (unsigned long) -1 ? "at least " : "",
+                   gfc->decodepos - gfc->imagesize);
           gif_read_error(gfc, 0, buf);
-      } else if (delta == -1) {
+      } else if (gfc->decodepos == gfc->imagesize + 1) {
           /* Exactly one superfluous pixel; record a silent warning */
           ++gfc->errors[0];
       }
@@ -547,7 +551,8 @@ uncompress_image(Gif_Context *gfc, Gif_Image *gfi, Gif_Reader *grr)
     gfc->width = gfi->width;
     gfc->height = gfi->height;
     gfc->image = gfi->image_data;
-    gfc->maximage = gfi->image_data + (unsigned) gfi->width * (unsigned) gfi->height;
+    gfc->imagesize = (unsigned) gfi->width * (unsigned) gfi->height;
+    gfc->decodepos = 0;
     /* Count warnings too (such as superfluous pixels): data with any
        problem must be recompressed, never copied to output. */
     old_nerrors = gfc->errors[0] + gfc->errors[1];
