@@ -93,6 +93,15 @@ void stop_error(const char* format, ...) {
     gtmsgs.stopping = 1;
 }
 
+/* Compress `gfi` in memory. An image whose compressed data is too large
+   cannot be written, so failure is fatal, like running out of memory. With
+   GIF_WRITE_SHRINK, a failed attempt keeps the existing compressed data. */
+void compress_image(Gif_Stream* gfs, Gif_Image* gfi,
+                    const Gif_CompressInfo* gcinfo) {
+    if (!Gif_FullCompressImage(gfs, gfi, gcinfo) && !gfi->compressed)
+        fatal_error("compressed image too large");
+}
+
 void lerror(const char* landmark, const char* format, ...) {
     va_list val;
     va_start(val, format);
@@ -1741,7 +1750,7 @@ merge_frame_interval(Gt_Frameset *fset, int f1, int f2,
     /* compress immediately if possible to save on memory */
     if (desti->img) {
       if (compress_immediately > 0) {
-        Gif_FullCompressImage(dest, desti, &gif_write_info);
+        compress_image(dest, desti, &gif_write_info);
         Gif_ReleaseUncompressedImage(desti);
       } else if (desti->compressed)
         Gif_ReleaseCompressedImage(desti);

@@ -1110,12 +1110,17 @@ write_stream(const char *output_name, Gif_Stream *gfs)
   }
 
   if (f) {
-    Gif_FullWriteFile(gfs, &gif_write_info, f);
+    int ok = Gif_FullWriteFile(gfs, &gif_write_info, f);
     if (f != stdout)
       fclose(f);
     else
       fflush(f);                /* gifsicle_main may run again */
-    gtst.any_output_successful = 1;
+    if (ok)
+      gtst.any_output_successful = 1;
+    else
+      /* the truncated output file is left in place */
+      stop_error("%s: compressed image too large, output is incomplete",
+                 output_name);
   } else
     lerror(output_name, "%s", strerror(errno));
 }

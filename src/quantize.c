@@ -1112,7 +1112,7 @@ colormap_stream(Gif_Stream* gfs, Gif_Colormap* new_cm, Gt_OutputData* od,
         int old_ncol = new_cm->ncol;
         gfs->global = new_cm;
         new_cm->ncol = new_ncol;
-        Gif_FullCompressImage(gfs, gfi, &gif_write_info);
+        compress_image(gfs, gfi, &gif_write_info);
         new_cm->ncol = old_ncol;
         gfs->global = old_global;
         Gif_ReleaseUncompressedImage(gfi);
@@ -1192,7 +1192,7 @@ colormap_stream(Gif_Stream* gfs, Gif_Colormap* new_cm, Gt_OutputData* od,
         gfi->transparent = map[gfi->transparent];
 
       if (only_compressed) {
-        Gif_FullCompressImage(gfs, gfi, &gif_write_info);
+        compress_image(gfs, gfi, &gif_write_info);
         Gif_ReleaseUncompressedImage(gfi);
       }
     }

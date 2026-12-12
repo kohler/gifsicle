@@ -804,7 +804,7 @@ X(transp_frame_data)(Gif_Stream *gfs, Gif_Image *gfi, uint8_t *map,
   /* First, try w/o transparency. Compare this to the result using
      transparency and pick the better of the two. */
   X(simple_frame_data)(gfi, map);
-  Gif_FullCompressImage(gfs, gfi, gcinfo);
+  compress_image(gfs, gfi, gcinfo);
   gcinfo->flags |= GIF_WRITE_SHRINK;
 
   /* Actually copy data to frame.
@@ -887,10 +887,10 @@ X(transp_frame_data)(Gif_Stream *gfs, Gif_Image *gfi, uint8_t *map,
 
     /* Now, try compressed transparent version(s) and pick the better of the
        two (or three). */
-    Gif_FullCompressImage(gfs, gfi, gcinfo);
+    compress_image(gfs, gfi, gcinfo);
     if (t2_data) {
         Gif_SetUncompressedImage(gfi, t2_data, Gif_Free, 0);
-        Gif_FullCompressImage(gfs, gfi, gcinfo);
+        compress_image(gfs, gfi, gcinfo);
     }
     Gif_ReleaseUncompressedImage(gfi);
 
@@ -973,7 +973,7 @@ X(create_new_image_data)(Gif_Stream *gfs, int optimize_flags)
 
       if (cur_gfi->img) {
         if (was_compressed || (optimize_flags & GT_OPT_MASK) > 1) {
-          Gif_FullCompressImage(gfs, cur_gfi, &gcinfo);
+          compress_image(gfs, cur_gfi, &gcinfo);
           Gif_ReleaseUncompressedImage(cur_gfi);
         } else                  /* bug fix 22.May.2001 */
           Gif_ReleaseCompressedImage(cur_gfi);

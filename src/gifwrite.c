@@ -91,8 +91,8 @@ typedef struct Gif_CodeTable {
 struct Gif_Writer {
   FILE *f;
   uint8_t *v;
-  uint32_t pos;
-  uint32_t cap;
+  size_t pos;
+  size_t cap;
   Gif_CompressInfo gcinfo;
   int global_size;
   int local_size;
@@ -124,19 +124,48 @@ file_byte_putter(uint8_t b, Gif_Writer *grr)
 static void
 file_block_putter(const uint8_t *block, size_t size, Gif_Writer *grr)
 {
-  if (fwrite(block, 1, size, grr->f) != size)
+  if (fwrite(block, 1, size, grr->f) != size) {
     grr->errors = 1;
+    grr->cap = grr->pos;
+  }
 }
 
+
+/* Make room for `len` more bytes in the memory buffer. On failure (out of
+   memory, or a buffer too large to represent), drop the buffer, set
+   `grr->errors`, and return 0; later writes are then ignored. */
+static int
+memory_reserve(Gif_Writer *grr, size_t len)
+{
+  size_t cap = grr->cap ? grr->cap : 1024;
+  uint8_t *v = grr->v;
+  if (grr->errors)
+    return 0;
+
+  while (len >= cap - grr->pos) {
+    if (cap > (size_t) -1 / 2)
+      goto error;
+    cap *= 2;
+  }
+  Gif_ReArray(v, uint8_t, cap);
+  if (!v)
+    goto error;
+  grr->v = v;
+  grr->cap = cap;
+  return 1;
+
+ error:
+  Gif_DeleteArray(grr->v);
+  grr->v = NULL;
+  grr->pos = grr->cap = 0;
+  grr->errors = 1;
+  return 0;
+}
 
 static void
 memory_byte_putter(uint8_t b, Gif_Writer *grr)
 {
-  if (grr->pos >= grr->cap) {
-    grr->cap = (grr->cap ? grr->cap * 2 : 1024);
-    Gif_ReArray(grr->v, uint8_t, grr->cap);
-  }
-  if (grr->v) {
+  if (grr->pos < grr->cap || memory_reserve(grr, 1)) {
     grr->v[grr->pos] = b;
     grr->pos++;
   }
@@ -145,11 +174,7 @@ memory_byte_putter(uint8_t b, Gif_Writer *grr)
 static void
 memory_block_putter(const uint8_t *data, size_t len, Gif_Writer *grr)
 {
-  while (grr->pos + len >= grr->cap) {
-    grr->cap = (grr->cap ? grr->cap * 2 : 1024);
-    Gif_ReArray(grr->v, uint8_t, grr->cap);
-  }
-  if (grr->v) {
+  if (len <= grr->cap - grr->pos || memory_reserve(grr, len)) {
     memcpy(grr->v + grr->pos, data, len);
     grr->pos += len;
   }
@@ -484,12 +509,11 @@ write_compressed_data(Gif_Stream* gfs, Gif_Image* gfi,
   Gif_CodeTable* gfc = &grr->code_table;
   uint8_t stack_buffer[512 - 24];
   uint8_t *buf = stack_buffer;
-  unsigned bufpos = 0;
-  unsigned bufcap = sizeof(stack_buffer) * 8;
+  size_t bufpos = 0, bufcap = sizeof(stack_buffer) * 8;
 
-  unsigned pos = 0;
-  unsigned clear_bufpos = 0, clear_pos = 0;
+  unsigned pos = 0, clear_pos = 0;
   const unsigned image_endpos = (size_t) gfi->height * (size_t) gfi->width;
+  size_t clear_bufpos = 0;
 
   const uint8_t *imageline = NULL;
   unsigned line_endpos = 0;
@@ -507,7 +531,7 @@ write_compressed_data(Gif_Stream* gfs, Gif_Image* gfi,
   gifputbyte(min_code_bits, grr);
 #define CUR_BUMP_CODE   (1 << cur_code_bits)
   gfc->clear_code = (Gif_Code) (1 << min_code_bits);
-  gfc->maxpos = gfi->width * gfi->height;
+  gfc->maxpos = (unsigned) gfi->width * (unsigned) gfi->height;
   grr->cleared = 0;
   if (gfc->max_loss > 0) {
     gfc_lossy_init(gfc, gfs, gfi);
@@ -526,7 +550,12 @@ write_compressed_data(Gif_Stream* gfs, Gif_Image* gfi,
     /*****
      * Output 'output_code' to the memory buffer. */
     if (bufpos + 32 >= bufcap) {
-      unsigned ncap = bufcap * 2 + (24 << 3);
+      size_t ncap = bufcap * 2 + (24 << 3);
+      /* Fail if the buffer cannot grow. A compressed image, including its
+         min code size and terminator, must also fit in the 32-bit
+         `Gif_Image::compressed_len`. */
+      if (ncap <= bufcap || (ncap >> 3) > 0xFFFFFFFFU - 2)
+        goto error;
       uint8_t *nbuf = Gif_NewArray(uint8_t, ncap >> 3);
       if (!nbuf)
         goto error;
@@ -538,7 +567,7 @@ write_compressed_data(Gif_Stream* gfs, Gif_Image* gfi,
     }
 
     {
-      unsigned endpos = bufpos + cur_code_bits;
+      size_t endpos = bufpos + cur_code_bits;
       do {
         if (bufpos & 7)
           buf[bufpos >> 3] |= output_code << (bufpos & 7);
@@ -649,7 +678,7 @@ write_compressed_data(Gif_Stream* gfs, Gif_Image* gfi,
           clear_pos = clear_bufpos = 0;
 
         if (do_clear) {
-          GIF_DEBUG(("rewind %u pixels/%d bits", pos + 1 - clear_pos, bufpos + cur_code_bits - clear_bufpos));
+          GIF_DEBUG(("rewind %u pixels/%lu bits", pos + 1 - clear_pos, (unsigned long) (bufpos + cur_code_bits - clear_bufpos)));
           output_code = gfc->clear_code;
           pos = clear_pos;
           bufpos = clear_bufpos;
@@ -685,7 +714,10 @@ write_compressed_data(Gif_Stream* gfs, Gif_Image* gfi,
 
   /* Output memory buffer to stream. */
   bufpos = (bufpos + 7) >> 3;
-  buf[(bufpos - 1) & 0xFFFFFF00] = (bufpos - 1) & 0xFF;
+  {
+    uint8_t last_byte = (bufpos - 1) & 0xFF;
+    buf[bufpos - 1 - last_byte] = last_byte;
+  }
   buf[bufpos] = 0;
   gifputblock(buf, bufpos + 1, grr);
 
@@ -785,14 +817,16 @@ Gif_FullCompressImage(Gif_Stream *gfs, Gif_Image *gfi,
   grr.local_size = get_color_table_size(gfs, gfi, &grr);
 
   min_code_bits = calculate_min_code_bits(gfi, &grr);
-  ok = write_compressed_data(gfs, gfi, min_code_bits, &grr);
+  ok = write_compressed_data(gfs, gfi, min_code_bits, &grr)
+    && !grr.errors;
   save_compression_result(gfi, &grr, ok);
 
   if ((grr.gcinfo.flags & (GIF_WRITE_OPTIMIZE | GIF_WRITE_EAGER_CLEAR))
       == GIF_WRITE_OPTIMIZE
       && grr.cleared && ok) {
     grr.gcinfo.flags |= GIF_WRITE_EAGER_CLEAR | GIF_WRITE_SHRINK;
-    if (write_compressed_data(gfs, gfi, min_code_bits, &grr))
+    if (write_compressed_data(gfs, gfi, min_code_bits, &grr)
+        && !grr.errors)
       save_compression_result(gfi, &grr, 1);
   }
 
@@ -860,6 +894,7 @@ static int
 write_image(Gif_Stream* gfs, Gif_Image* gfi, Gif_Writer* grr)
 {
   uint8_t min_code_bits, packed = 0;
+  int ok = 1;
   grr->local_size = get_color_table_size(gfs, gfi, grr);
 
   gifputbyte(',', grr);
@@ -902,13 +937,13 @@ write_image(Gif_Stream* gfs, Gif_Image* gfi, Gif_Writer* grr)
 
   } else if (!gfi->img) {
     Gif_UncompressImage(gfs, gfi);
-    write_compressed_data(gfs, gfi, min_code_bits, grr);
+    ok = gfi->img && write_compressed_data(gfs, gfi, min_code_bits, grr);
     Gif_ReleaseUncompressedImage(gfi);
 
   } else
-    write_compressed_data(gfs, gfi, min_code_bits, grr);
+    ok = write_compressed_data(gfs, gfi, min_code_bits, grr);
 
-  return 1;
+  return ok;
 }
 
 
