@@ -6,7 +6,8 @@
    in-process fuzzing run; uses the standard streams, which an in-process
    target must capture; and runs shell commands for --transform-colormap,
    which a fuzzer must never do. Redirect all of these without modifying
-   gifsicle's sources. Each target defines the replacements. The system
+   gifsicle's sources. Also watch fopen(), to learn whether a run reads a
+   file it wrote. Each target defines the replacements. The system
    headers are included first so that their include guards keep them from
    redefining the streams. */
 
@@ -28,6 +29,7 @@ void gifsicle_fuzz_exit(int status)
 #endif
     ;
 FILE* gifsicle_fuzz_popen(const char* command, const char* mode);
+FILE* gifsicle_fuzz_fopen(const char* name, const char* mode);
 
 #undef stdin
 #define stdin gifsicle_fuzz_stdin
@@ -37,6 +39,7 @@ FILE* gifsicle_fuzz_popen(const char* command, const char* mode);
 #define stderr gifsicle_fuzz_stderr
 #define exit gifsicle_fuzz_exit
 #define popen gifsicle_fuzz_popen
+#define fopen gifsicle_fuzz_fopen
 #define main gifsicle_cli_main      /* gifsicle.c's; the fuzzer has its own */
 
 /* gifsicle.c is compiled with GIFSICLE_FUZZ_HOOK_CALLS. Its calls to the

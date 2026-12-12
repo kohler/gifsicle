@@ -62,6 +62,7 @@ typedef struct {
     int nfiles;
     int over_budget;            /* 1 if the run exceeded the budget; its
                                    results don't mean anything */
+    int reread_output;          /* 1 if the run read a file it wrote */
 } snapshot;
 
 /* An additional check for a target's runs. */

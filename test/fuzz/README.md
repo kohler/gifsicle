@@ -160,7 +160,8 @@ Besides sanitizer errors, a run fails if:
   independent strict decoder, rejects; that gifsicle's own reader decodes
   differently; or that gifsicle can't reread without errors or warnings;
 * adding `--careful` or `--conserve-memory` to the command (unless it uses
-  `--lossy`) changes its status or how its output GIFs look;
+  `--lossy` or reads back a file it wrote, as `--batch a.gif a.gif` does)
+  changes its status or how its output GIFs look;
 * the command resizes, and running it again with `-j2` (threads) changes
   its status or outputs;
 * gifsicle fails on one of its own output GIFs, given 1 to 3

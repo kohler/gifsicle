@@ -14,7 +14,8 @@
      strict decoder, rejects; that gifsicle's own reader decodes
      differently; or that gifsicle can't reread without complaint;
    * adding --careful or --conserve-memory to the command (unless it is
-     lossy) changes its status or how its output GIFs look;
+     lossy or reads back a file it wrote) changes its status or how its
+     output GIFs look;
    * the command resizes, and adding -j2 (threads) changes its outputs;
    * gifsicle, given one of its own output GIFs and options that preserve
      appearance (-O, -U, --careful, ...), fails or writes a GIF that looks
@@ -54,7 +55,7 @@ static const char* prog = "gifsicle-fuzz";
 
 
 /*****
- * Replacements for gifsicle's streams, exit(), and popen() (see
+ * Replacements for gifsicle's streams, exit(), popen(), and fopen() (see
  * inprocess.h)
  **/
 
@@ -75,6 +76,31 @@ FILE* gifsicle_fuzz_popen(const char* command, const char* mode) {
     (void) command, (void) mode;
     errno = EPERM;
     return NULL;
+}
+
+/* The files the current run has written, so it can tell when it reads one
+   back (as `gifsicle --batch a.gif a.gif` does). */
+#define MAX_WRITTEN 64
+static struct { dev_t dev; ino_t ino; } written[MAX_WRITTEN];
+static int nwritten, reread_output;
+
+FILE* gifsicle_fuzz_fopen(const char* name, const char* mode) {
+    FILE* f = fopen(name, mode);
+    struct stat st;
+    int i;
+    if (!f || fstat(fileno(f), &st) != 0)
+        return f;
+    if (mode[0] == 'r') {
+        for (i = 0; i < nwritten; ++i)
+            if (written[i].dev == st.st_dev && written[i].ino == st.st_ino)
+                reread_output = 1;
+    } else if (nwritten < MAX_WRITTEN) {
+        written[nwritten].dev = st.st_dev;
+        written[nwritten].ino = st.st_ino;
+        ++nwritten;
+    } else
+        reread_output = 1;      /* can't tell; assume the worst */
+    return f;
 }
 
 
@@ -417,6 +443,7 @@ static void run_once(const run_spec* spec, snapshot* snap) {
     gifsicle_fuzz_stderr = open_memstream(&snap->err, &snap->err_len);
     clearerr(gifsicle_fuzz_stdin);
     fuzz_over_budget = 0;
+    nwritten = reread_output = 0;
 
     if (setjmp(fatal_jmp)) {
         /* exit() from gifsicle, after running out of memory */
@@ -435,6 +462,7 @@ static void run_once(const run_spec* spec, snapshot* snap) {
         free(argv[i]);
     snap->status = status;
     snap->over_budget = fuzz_over_budget;
+    snap->reread_output = reread_output;
     read_workdir(snap);
     clean_workdir();
     if (fchdir(home_fd) != 0)
@@ -902,7 +930,11 @@ int fuzz_run(const run_spec* spec, uint64_t seed, fuzz_check extra) {
     }
     if (spec_has_arg(spec, resizing))
         check_variant(spec, &first, threads, 1, 1);
-    if (!spec_has_arg(spec, lossy))
+    /* --careful and --conserve-memory can change an output's bytes (its
+       colormap's size, say) though not its appearance. A run that reads
+       its own output back can treat those bytes differently: colormap
+       indexes, as in `-t7`, depend on them. */
+    if (!spec_has_arg(spec, lossy) && !first.reread_output)
         check_variant(spec, &first, (seed & 1) ? careful : conserve, 1, 0);
     cur_snapshot = &first;
     check_reprocessing(spec, &first, seed >> 1);
