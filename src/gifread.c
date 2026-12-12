@@ -121,7 +121,7 @@ record_byte_getter(Gif_Reader *grr)
 static uint32_t
 record_block_getter(uint8_t *p, uint32_t s, Gif_Reader *grr)
 {
-    uint32_t ncopy = (grr->pos + s <= grr->length ? s : grr->length - grr->pos);
+    uint32_t ncopy = (s <= grr->length - grr->pos ? s : grr->length - grr->pos);
     memcpy(p, &grr->v[grr->pos], ncopy);
     grr->pos += ncopy;
     if (ncopy < s) {
@@ -470,23 +470,23 @@ read_logical_screen_descriptor(Gif_Stream *gfs, Gif_Reader *grr)
 
 static int
 read_compressed_image(Gif_Context *gfc, Gif_Image *gfi, Gif_Reader *grr)
+     /* returns 0 on memory error or if the compressed image is too large */
 {
   if (grr->is_record) {
     const uint32_t image_pos = grr->pos;
 
     /* scan over image */
-    ++grr->pos; /* skip min code size */
+    if (grr->pos < grr->length)
+        ++grr->pos; /* skip min code size */
     grr->saw_eof = 1;
     while (grr->pos < grr->length) {
-        int amt = grr->v[grr->pos];
-        grr->pos += amt + 1;
+        uint32_t amt = grr->v[grr->pos];
+        grr->pos = amt + 1 > grr->length - grr->pos ? grr->length : grr->pos + amt + 1;
         if (amt == 0) {
             grr->saw_eof = 0;
             break;
         }
     }
-    if (grr->pos > grr->length)
-        grr->pos = grr->length;
 
     gfi->compressed_len = grr->pos - image_pos;
     gfi->compressed_errors = 0;
@@ -517,8 +517,14 @@ read_compressed_image(Gif_Context *gfc, Gif_Image *gfi, Gif_Reader *grr)
     while (i > 0) {
       /* add 2 before check so we don't have to check after loop when appending
          0 block */
-      if (comp_len + i + 2 > comp_cap) {
-        comp_cap *= 2;
+      if ((uint32_t) i + 2 > comp_cap - comp_len) {
+        /* compressed data must fit in the 32-bit `compressed_len` */
+        if (comp_cap == 0xFFFFFFFFU) {
+          gif_read_error(gfc, 1, "compressed image too large");
+          Gif_DeleteArray(comp);
+          return 0;
+        }
+        comp_cap = comp_cap < 0x80000000U ? comp_cap * 2 : 0xFFFFFFFFU;
         Gif_ReArray(comp, uint8_t, comp_cap);
         if (!comp) return 0;
       }

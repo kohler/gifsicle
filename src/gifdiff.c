@@ -57,6 +57,8 @@ static int ignore_redundancy;
 
 static Clp_Parser* clp;
 
+void fatal_error(const char* format, ...);
+
 
 static void
 combine_colormaps(Gif_Colormap *gfcm, Gif_Colormap *newcm)
@@ -130,6 +132,10 @@ apply_image(int is_second, Gif_Stream *gfs, int imageno)
   /* uncompress and clip. Frames can extend past the logical screen; clip
      before using the frame's bounds */
   Gif_UncompressImage(gfs, gfi);
+  if (!gfi->img)
+    /* without image data, the frame can't be clipped or compared */
+    fatal_error("%s:#%d: can't uncompress image\n",
+                is_second ? filename2 : filename1, imageno);
   Gif_ClipImage(gfi, 0, 0, screen_width, screen_height);
   width = gfi->width;
 

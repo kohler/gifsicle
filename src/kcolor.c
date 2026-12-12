@@ -293,7 +293,7 @@ kchistitem* kchist_add(kchist* kch, kcolor k, kchist_count_t count) {
     ka.a[3] = 0;
 
     if (!kch->capacity
-        || kch->n > ((kch->capacity * 3) >> 4))
+        || (unsigned) kch->n > (((unsigned) kch->capacity * 3) >> 4))
         kchist_grow(kch);
     /* Mix all the bits: similar colors, as in gradients or after a strong
        gamma, differ only in a few low bits, and must not collide */
@@ -332,9 +332,15 @@ kchistitem* kchist_add(kchist* kch, kcolor k, kchist_count_t count) {
 
 static void kchist_grow(kchist* kch) {
     kchistitem* oldh = kch->h;
-    int i, oldcapacity = kch->capacity ? kch->capacity : kch->n;
-    for (i = 0; kchist_sizes[i] <= oldcapacity; ++i)
-        /* do nothing */;
+    int i = 0, oldcapacity = kch->capacity ? kch->capacity : kch->n;
+    while (i + 1 < (int) (sizeof(kchist_sizes) / sizeof(kchist_sizes[0]))
+           && kchist_sizes[i] <= oldcapacity) {
+        ++i;
+    }
+    if (kchist_sizes[i] <= oldcapacity) {
+        /* already at the largest table size */
+        fatal_error("too many colors");
+    }
     kch->capacity = kchist_sizes[i];
     kch->h = Gif_NewArray(kchistitem, kch->capacity);
     kch->n = 0;

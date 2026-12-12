@@ -557,8 +557,11 @@ char *
 explode_filename(const char *filename, int number, const char *name, int max_nimages)
 {
   char *s;
-  int l = strlen(filename);
-  l += name ? strlen(name) : 10;
+  int l;
+  if (name && (strlen(name) > 256 || strchr(name, '/')))
+    name = 0;
+
+  l = strlen(filename) + (name ? strlen(name) : 10);
 
   s = Gif_NewArray(char, l + 3);
   if (name)
