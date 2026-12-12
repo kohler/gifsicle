@@ -175,8 +175,8 @@ one_code(Gif_Context *gfc, Gif_Code code)
 
   if (gfc->decodepos > gfc->imagesize) {
     /* so far beyond end of image that we don't care about pixel content */
-    unsigned long left = (unsigned long) -1 - gfc->decodepos;
-    gfc->decodepos += left < (unsigned long) codelength ? left : codelength;
+    unsigned long left = (unsigned long) -1 - gfc->decodepos, cl = codelength;
+    gfc->decodepos += left < cl ? left : cl;
     return 0;
   }
 
