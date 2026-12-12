@@ -286,6 +286,7 @@ void kchist_cleanup(kchist* kch) {
 
 kchistitem* kchist_add(kchist* kch, kcolor k, kchist_count_t count) {
     unsigned hash1, hash2 = 0;
+    uint32_t x;
     kacolor ka;
     kchistitem *khi;
     ka.k = k;
@@ -294,9 +295,14 @@ kchistitem* kchist_add(kchist* kch, kcolor k, kchist_count_t count) {
     if (!kch->capacity
         || kch->n > ((kch->capacity * 3) >> 4))
         kchist_grow(kch);
-    hash1 = (((ka.a[0] & 0x7FE0) << 15)
-             | ((ka.a[1] & 0x7FE0) << 5)
-             | ((ka.a[2] & 0x7FE0) >> 5)) % kch->capacity;
+    /* Mix all the bits: similar colors, as in gradients or after a strong
+       gamma, differ only in a few low bits, and must not collide */
+    x = (((uint32_t) (uint16_t) ka.a[0] << 16) | (uint16_t) ka.a[1])
+        * 0x9E3779B1U;
+    x ^= x >> 15;
+    x = (x ^ (uint16_t) ka.a[2]) * 0x85EBCA77U;
+    x ^= x >> 16;
+    hash1 = x % (unsigned) kch->capacity;
 
     while (1) {
         khi = &kch->h[hash1];
@@ -304,10 +310,10 @@ kchistitem* kchist_add(kchist* kch, kcolor k, kchist_count_t count) {
             || memcmp(&khi->ka, &ka, sizeof(ka)) == 0)
             break;
         if (!hash2) {
-            hash2 = (((ka.a[0] & 0x03FF) << 20)
-                     | ((ka.a[1] & 0x03FF) << 10)
-                     | (ka.a[2] & 0x03FF)) % kch->capacity;
-            hash2 = hash2 ? hash2 : 1;
+            /* capacity is prime, so any nonzero step visits every slot */
+            x *= 0xC2B2AE3DU;
+            x ^= x >> 15;
+            hash2 = 1 + x % (unsigned) (kch->capacity - 1);
         }
         hash1 += hash2;
         if (hash1 >= (unsigned) kch->capacity)
