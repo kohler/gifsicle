@@ -965,8 +965,9 @@ typedef struct scale_mixinfo {
 } scale_mixinfo;
 
 static void scale_image_data_mix(scale_context* sctx, Gif_Image* gfo) {
-    int xo, yo, i, j, nmix = 0, mixcap = sctx->iscr.width * 2;
+    int xi, xi0, xi1, xo, yo, i, j, nmix = 0, mixcap = sctx->iscr.width * 2;
     scale_color* sc = Gif_NewArray(scale_color, gfo->width);
+    scale_color* ky;
     scale_mixinfo* mix = Gif_NewArray(scale_mixinfo, mixcap);
 
     scale_image_prepare(sctx);
@@ -986,22 +987,35 @@ static void scale_image_data_mix(scale_context* sctx, Gif_Image* gfo) {
         }
     }
 
+    /* find the input columns [xi0, xi1) that contribute to the output */
+    xi0 = xi1 = nmix ? mix[0].xi : 0;
+    for (i = 0; i != nmix; ++i) {
+        xi0 = mix[i].xi < xi0 ? mix[i].xi : xi0;
+        xi1 = mix[i].xi >= xi1 ? mix[i].xi + 1 : xi1;
+    }
+    ky = Gif_NewArray(scale_color, xi1 > xi0 ? xi1 - xi0 : 1);
+
     for (yo = 0; yo != gfo->height; ++yo) {
         pixel_range2 ypr = make_pixel_range2(yo + gfo->top, sctx->oscr.height,
                                              sctx->iscr.height, sctx->oyf);
 
-        for (xo = 0; xo != gfo->width; ++xo)
-            sc_clear(&sc[xo]);
-
-        /* collect input mixes */
+        /* mix those columns' input rows... (mixing each output pixel's
+           input pixels directly would cost input rows times output
+           columns, which is slow when one dimension grows a lot) */
+        for (xi = xi0; xi != xi1; ++xi)
+            sc_clear(&ky[xi - xi0]);
         for (j = ypr.lo; j < ypr.hi; ++j) {
             float jf = mix_factor(j, ypr.bounds) * sctx->ixf * sctx->iyf;
             const scale_color* indata = &sctx->iscr.data[sctx->iscr.width*j];
-
-            for (i = 0; i != nmix; ++i)
-                SCVEC_ADDVxF(sc[mix[i].xo], indata[mix[i].xi],
-                             (float) (mix[i].f * jf));
+            for (xi = xi0; xi != xi1; ++xi)
+                SCVEC_ADDVxF(ky[xi - xi0], indata[xi], jf);
         }
+
+        /* ...then mix the columns */
+        for (xo = 0; xo != gfo->width; ++xo)
+            sc_clear(&sc[xo]);
+        for (i = 0; i != nmix; ++i)
+            SCVEC_ADDVxF(sc[mix[i].xo], ky[mix[i].xi - xi0], mix[i].f);
 
         /* generate output */
         scale_image_output_row(sctx, sc, gfo, yo);
@@ -1010,6 +1024,7 @@ static void scale_image_data_mix(scale_context* sctx, Gif_Image* gfo) {
     scale_image_complete(sctx, gfo);
 
     Gif_DeleteArray(sc);
+    Gif_DeleteArray(ky);
     Gif_DeleteArray(mix);
 }
 
