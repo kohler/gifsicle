@@ -480,6 +480,7 @@ read_stream(const char **filename)
 {
     FILE *f;
     Gif_Stream *gfs;
+    Gif_UncompressInfo gucinfo;
     if (*filename == 0) {
 #if 0
         /* Since gifdiff always takes explicit filename arguments,
@@ -506,7 +507,11 @@ read_stream(const char **filename)
             fatal_error("%s: %s\n", *filename, strerror(errno));
     }
     gifread_error_count = 0;
-    gfs = Gif_FullReadFile(f, GIF_READ_COMPRESSED, *filename, gifread_error);
+    Gif_InitUncompressInfo(&gucinfo);
+    gucinfo.flags = GIF_READ_COMPRESSED;
+    gucinfo.landmark = *filename;
+    gucinfo.handler = gifread_error;
+    gfs = Gif_FullReadFile(f, &gucinfo);
     if (!gfs)
         fatal_error("%s: file not in GIF format\n", *filename);
     return gfs;

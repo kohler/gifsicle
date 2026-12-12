@@ -149,6 +149,15 @@ typedef         void (*Gif_ReadErrorHandler)(Gif_Stream* gfs,
                                              int is_error,
                                              const char* error_text);
 
+/* Options for reading and uncompressing GIFs.
+   `flags` is a combination of GIF_READ_ flags; `landmark` names the input in
+   error messages; `handler` receives errors and warnings. */
+typedef struct {
+    int flags;
+    const char* landmark;
+    Gif_ReadErrorHandler handler;
+} Gif_UncompressInfo;
+
 typedef struct {
     int flags;
     int loss;
@@ -157,7 +166,7 @@ typedef struct {
 
 #define         Gif_UncompressImage(gfs, gfi) Gif_FullUncompressImage((gfs),(gfi),0)
 int             Gif_FullUncompressImage(Gif_Stream* gfs, Gif_Image* gfi,
-                                        Gif_ReadErrorHandler handler);
+                                        const Gif_UncompressInfo* gucinfo);
 int             Gif_CompressImage(Gif_Stream *gfs, Gif_Image *gfi);
 int             Gif_FullCompressImage(Gif_Stream *gfs, Gif_Image *gfi,
                                       const Gif_CompressInfo *gcinfo);
@@ -169,6 +178,7 @@ int             Gif_CreateUncompressedImage(Gif_Image* gfi, int data_interlaced)
 
 int             Gif_ClipImage(Gif_Image *gfi, int l, int t, int w, int h);
 
+void            Gif_InitUncompressInfo(Gif_UncompressInfo *guinfo);
 void            Gif_InitCompressInfo(Gif_CompressInfo *gcinfo);
 
 
@@ -259,18 +269,16 @@ struct Gif_Record {
 
 void            Gif_SetErrorHandler(Gif_ReadErrorHandler handler);
 Gif_Stream*     Gif_ReadFile(FILE* f);
-Gif_Stream*     Gif_FullReadFile(FILE* f, int flags, const char* landmark,
-                                 Gif_ReadErrorHandler handler);
+Gif_Stream*     Gif_FullReadFile(FILE* f, const Gif_UncompressInfo* gucinfo);
 Gif_Stream*     Gif_ReadRecord(const Gif_Record* record);
-Gif_Stream*     Gif_FullReadRecord(const Gif_Record* record, int flags,
-                                   const char* landmark,
-                                   Gif_ReadErrorHandler handler);
+Gif_Stream*     Gif_FullReadRecord(const Gif_Record* record,
+                                   const Gif_UncompressInfo* gucinfo);
 int             Gif_WriteFile(Gif_Stream *gfs, FILE *f);
 int             Gif_FullWriteFile(Gif_Stream *gfs,
                                   const Gif_CompressInfo *gcinfo, FILE *f);
 
-#define Gif_ReadFile(f)         Gif_FullReadFile((f),GIF_READ_UNCOMPRESSED,0,0)
-#define Gif_ReadRecord(r)       Gif_FullReadRecord((r),GIF_READ_UNCOMPRESSED,0,0)
+#define Gif_ReadFile(f)         Gif_FullReadFile((f),0)
+#define Gif_ReadRecord(r)       Gif_FullReadRecord((r),0)
 #define Gif_CompressImage(s, i) Gif_FullCompressImage((s),(i),0)
 #define Gif_WriteFile(s, f)     Gif_FullWriteFile((s),0,(f))
 

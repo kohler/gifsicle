@@ -37,7 +37,7 @@ typedef struct {
   unsigned long decodepos;
 
   Gif_Image* gfi;
-  Gif_ReadErrorHandler handler;
+  const Gif_UncompressInfo* gucinfo;
   int errors[2];
 
 } Gif_Context;
@@ -155,7 +155,9 @@ make_data_reader(Gif_Reader *grr, const uint8_t *data, uint32_t length)
 static void
 gif_read_error(Gif_Context *gfc, int is_error, const char *text)
 {
-    Gif_ReadErrorHandler handler = gfc->handler ? gfc->handler : default_error_handler;
+    Gif_ReadErrorHandler handler = gfc->gucinfo->handler;
+    if (!handler)
+        handler = default_error_handler;
     if (is_error >= 0)
         gfc->errors[is_error > 0] += 1;
     if (handler)
@@ -467,7 +469,7 @@ read_logical_screen_descriptor(Gif_Stream *gfs, Gif_Reader *grr)
 
 
 static int
-read_compressed_image(Gif_Image *gfi, Gif_Reader *grr, int read_flags)
+read_compressed_image(Gif_Context *gfc, Gif_Image *gfi, Gif_Reader *grr)
 {
   if (grr->is_record) {
     const uint32_t image_pos = grr->pos;
@@ -488,7 +490,7 @@ read_compressed_image(Gif_Image *gfi, Gif_Reader *grr, int read_flags)
 
     gfi->compressed_len = grr->pos - image_pos;
     gfi->compressed_errors = 0;
-    if (read_flags & GIF_READ_CONST_RECORD) {
+    if (gfc->gucinfo->flags & GIF_READ_CONST_RECORD) {
       gfi->compressed = (uint8_t*) &grr->v[image_pos];
       gfi->free_compressed = 0;
     } else {
@@ -563,11 +565,11 @@ uncompress_image(Gif_Context *gfc, Gif_Image *gfi, Gif_Reader *grr)
 
 
 int
-Gif_FullUncompressImage(Gif_Stream* gfs, Gif_Image* gfi,
-                        Gif_ReadErrorHandler h)
+Gif_FullUncompressImage(Gif_Stream* gfs, Gif_Image* gfi, const Gif_UncompressInfo* gucinfo)
 {
   Gif_Context gfc;
   Gif_Reader grr;
+  Gif_UncompressInfo gucinfob;
   int ok = 0;
 
   /* return right away if image is already uncompressed. this might screw over
@@ -578,14 +580,19 @@ Gif_FullUncompressImage(Gif_Stream* gfs, Gif_Image* gfi,
     /* we have uncompressed data, but not an 'img' array;
        this shouldn't happen */
     return 0;
+  if (!gucinfo) {
+    Gif_InitUncompressInfo(&gucinfob);
+    gucinfo = &gucinfob;
+  }
 
   gfc.stream = gfs;
   gfc.gfi = gfi;
+  gfc.gucinfo = gucinfo;
+  gfc.errors[0] = gfc.errors[1] = 0;
+
   gfc.prefix = Gif_NewArray(Gif_Code, GIF_MAX_CODE);
   gfc.suffix = Gif_NewArray(uint8_t, GIF_MAX_CODE);
   gfc.length = Gif_NewArray(uint16_t, GIF_MAX_CODE);
-  gfc.handler = h;
-  gfc.errors[0] = gfc.errors[1] = 0;
 
   if (gfc.prefix && gfc.suffix && gfc.length && gfi->compressed) {
     make_data_reader(&grr, gfi->compressed, gfi->compressed_len);
@@ -602,10 +609,11 @@ Gif_FullUncompressImage(Gif_Stream* gfs, Gif_Image* gfi,
 
 
 static int
-read_image(Gif_Reader *grr, Gif_Context *gfc, Gif_Image *gfi, int read_flags)
+read_image(Gif_Reader *grr, Gif_Context *gfc, Gif_Image *gfi)
      /* returns 0 on memory error or if the GIF ends before the image data */
 {
   uint8_t packed;
+  int read_flags = gfc->gucinfo->flags;
 
   gfi->left = gifgetunsigned(grr);
   gfi->top = gifgetunsigned(grr);
@@ -647,8 +655,8 @@ read_image(Gif_Reader *grr, Gif_Context *gfc, Gif_Image *gfi, int read_flags)
   GIF_DEBUG(("<%ux%u> ", gfi->width, gfi->height));
 
   /* Keep the compressed data if asked */
-  if (read_flags & GIF_READ_COMPRESSED) {
-    if (!read_compressed_image(gfi, grr, read_flags))
+  if (read_flags & (GIF_READ_COMPRESSED | GIF_READ_CONST_RECORD)) {
+    if (!read_compressed_image(gfc, gfi, grr))
       return 0;
     if (read_flags & GIF_READ_UNCOMPRESSED) {
       Gif_Reader new_grr;
@@ -814,8 +822,7 @@ read_application_extension(Gif_Context *gfc, Gif_Reader *grr)
 
 
 static Gif_Stream *
-read_gif(Gif_Reader *grr, int read_flags,
-         const char* landmark, Gif_ReadErrorHandler handler)
+read_gif(Gif_Reader* grr, const Gif_UncompressInfo* gucinfo)
 {
   Gif_Stream *gfs;
   Gif_Image *gfi;
@@ -837,13 +844,13 @@ read_gif(Gif_Reader *grr, int read_flags,
   gfc.prefix = Gif_NewArray(Gif_Code, GIF_MAX_CODE);
   gfc.suffix = Gif_NewArray(uint8_t, GIF_MAX_CODE);
   gfc.length = Gif_NewArray(uint16_t, GIF_MAX_CODE);
-  gfc.handler = handler;
+  gfc.gucinfo = gucinfo;
   gfc.gfi = gfi;
   gfc.errors[0] = gfc.errors[1] = 0;
 
   if (!gfs || !gfi || !gfc.prefix || !gfc.suffix || !gfc.length)
     goto done;
-  gfs->landmark = Gif_CopyString(landmark);
+  gfs->landmark = Gif_CopyString(gfc.gucinfo->landmark);
 
   GIF_DEBUG(("\nGIF "));
   if (!read_logical_screen_descriptor(gfs, grr))
@@ -861,7 +868,7 @@ read_gif(Gif_Reader *grr, int read_flags,
 
       if (!Gif_AddImage(gfs, gfi))
           goto done;
-      else if (!read_image(grr, &gfc, gfi, read_flags)) {
+      else if (!read_image(grr, &gfc, gfi)) {
           /* Keep gfi so its extensions move to end_extensions. */
           ++gfi->refcount;
           Gif_RemoveImage(gfs, gfs->nimages - 1);
@@ -936,7 +943,7 @@ read_gif(Gif_Reader *grr, int read_flags,
   if (gfs)
     gfs->errors = gfc.errors[1];
   if (gfs && gfc.errors[1] == 0
-      && !(read_flags & GIF_READ_TRAILING_GARBAGE_OK)
+      && !(gucinfo->flags & GIF_READ_TRAILING_GARBAGE_OK)
       && !grr->eofer(grr))
       gif_read_error(&gfc, 0, "trailing garbage after GIF ignored");
   /* finally, export last message */
@@ -947,11 +954,16 @@ read_gif(Gif_Reader *grr, int read_flags,
 
 
 Gif_Stream *
-Gif_FullReadFile(FILE *f, int read_flags,
-                 const char* landmark, Gif_ReadErrorHandler h)
+Gif_FullReadFile(FILE *f, const Gif_UncompressInfo* gucinfo)
 {
   Gif_Reader grr;
+  Gif_UncompressInfo gucinfob;
   if (!f) return 0;
+  if (!gucinfo) {
+    Gif_InitUncompressInfo(&gucinfob);
+    gucinfo = &gucinfob;
+  }
+  assert(!(gucinfo->flags & GIF_READ_CONST_RECORD));
   grr.f = f;
   grr.pos = 0;
   grr.is_record = 0;
@@ -959,19 +971,21 @@ Gif_FullReadFile(FILE *f, int read_flags,
   grr.byte_getter = file_byte_getter;
   grr.block_getter = file_block_getter;
   grr.eofer = file_eofer;
-  return read_gif(&grr, read_flags, landmark, h);
+  return read_gif(&grr, gucinfo);
 }
 
 Gif_Stream *
-Gif_FullReadRecord(const Gif_Record *gifrec, int read_flags,
-                   const char* landmark, Gif_ReadErrorHandler h)
+Gif_FullReadRecord(const Gif_Record *gifrec, const Gif_UncompressInfo* gucinfo)
 {
   Gif_Reader grr;
+  Gif_UncompressInfo gucinfob;
   if (!gifrec) return 0;
+  if (!gucinfo) {
+    Gif_InitUncompressInfo(&gucinfob);
+    gucinfo = &gucinfob;
+  }
   make_data_reader(&grr, gifrec->data, gifrec->length);
-  if (read_flags & GIF_READ_CONST_RECORD)
-    read_flags |= GIF_READ_COMPRESSED;
-  return read_gif(&grr, read_flags, landmark, h);
+  return read_gif(&grr, gucinfo);
 }
 
 
@@ -981,13 +995,13 @@ Gif_FullReadRecord(const Gif_Record *gifrec, int read_flags,
 Gif_Stream *
 Gif_ReadFile(FILE *f)
 {
-  return Gif_FullReadFile(f, GIF_READ_UNCOMPRESSED, 0, 0);
+  return Gif_FullReadFile(f, 0);
 }
 
 Gif_Stream *
 Gif_ReadRecord(const Gif_Record *gifrec)
 {
-  return Gif_FullReadRecord(gifrec, GIF_READ_UNCOMPRESSED, 0, 0);
+  return Gif_FullReadRecord(gifrec, 0);
 }
 
 void

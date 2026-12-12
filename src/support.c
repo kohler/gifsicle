@@ -1030,7 +1030,12 @@ read_colormap_file(const char *name, FILE *f)
   c = getc(f);
   ungetc(c, f);
   if (c == 'G') {
-    Gif_Stream *gfs = Gif_FullReadFile(f, GIF_READ_COMPRESSED, 0, no_gifread_error);
+    Gif_UncompressInfo gucinfo;
+    Gif_Stream* gfs;
+    Gif_InitUncompressInfo(&gucinfo);
+    gucinfo.flags = GIF_READ_COMPRESSED;
+    gucinfo.handler = no_gifread_error;
+    gfs = Gif_FullReadFile(f, &gucinfo);
     if (!gfs)
       lerror(name, "file not in GIF format");
     else if (!gfs->global

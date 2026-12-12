@@ -763,6 +763,14 @@ Gif_CreateUncompressedImage(Gif_Image *gfi, int data_interlaced)
 }
 
 void
+Gif_InitUncompressInfo(Gif_UncompressInfo *gucinfo)
+{
+    gucinfo->flags = GIF_READ_UNCOMPRESSED;
+    gucinfo->landmark = 0;
+    gucinfo->handler = 0;
+}
+
+void
 Gif_InitCompressInfo(Gif_CompressInfo *gcinfo)
 {
     gcinfo->flags = 0;

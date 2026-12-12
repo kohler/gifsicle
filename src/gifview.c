@@ -524,6 +524,7 @@ get_input_stream(const char *name)
 {
   FILE *f;
   Gif_Stream *gfs = 0;
+  Gif_UncompressInfo gucinfo;
 
   if (name == 0 || strcmp(name, "-") == 0) {
 #ifndef OUTPUT_GIF_TO_TERMINAL
@@ -548,7 +549,9 @@ get_input_stream(const char *name)
     return 0;
   }
 
-  gfs = Gif_FullReadFile(f, GIF_READ_COMPRESSED, 0, 0);
+  Gif_InitUncompressInfo(&gucinfo);
+  gucinfo.flags = GIF_READ_COMPRESSED;
+  gfs = Gif_FullReadFile(f, &gucinfo);
   fclose(f);
 
   if (!gfs || Gif_ImageCount(gfs) == 0) {

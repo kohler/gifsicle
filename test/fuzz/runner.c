@@ -541,6 +541,7 @@ static void check_gif(const char* name, const char* data, size_t len) {
     const char* problem;
     Gif_Record rec;
     Gif_Stream* gfs;
+    Gif_UncompressInfo gucinfo;
     int i, y;
     if (!fuzz_is_gif(data, len))
         return;                 /* such as --info output */
@@ -550,8 +551,10 @@ static void check_gif(const char* name, const char* data, size_t len) {
     rec.data = (const unsigned char*) data;
     rec.length = (uint32_t) len;
     reread_errors = 0;
-    gfs = Gif_FullReadRecord(&rec, GIF_READ_UNCOMPRESSED, "output",
-                             count_reread_errors);
+    Gif_InitUncompressInfo(&gucinfo);
+    gucinfo.landmark = "output";
+    gucinfo.handler = count_reread_errors;
+    gfs = Gif_FullReadRecord(&rec, &gucinfo);
     if (!gfs || reread_errors)
         fuzz_failed("gifsicle complains reading its %s", name);
     if (gfs->nimages != gf.nimages)

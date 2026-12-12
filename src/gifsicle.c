@@ -829,8 +829,12 @@ input_stream(const char *name)
   /* read file */
   {
     int old_error_count = gtmsgs.error_count;
-    gfs = Gif_FullReadFile(f, gtst.gif_read_flags | GIF_READ_COMPRESSED,
-                           name, gifread_error);
+    Gif_UncompressInfo gucinfo;
+    Gif_InitUncompressInfo(&gucinfo);
+    gucinfo.flags = gtst.gif_read_flags | GIF_READ_COMPRESSED;
+    gucinfo.landmark = name;
+    gucinfo.handler = gifread_error;
+    gfs = Gif_FullReadFile(f, &gucinfo);
     if ((!gfs || (Gif_ImageCount(gfs) == 0 && gfs->errors > 0))
         && componentno != 1)
       lerror(name, "trailing garbage ignored");
