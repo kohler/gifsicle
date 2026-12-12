@@ -768,6 +768,8 @@ Gif_InitUncompressInfo(Gif_UncompressInfo *gucinfo)
     gucinfo->flags = GIF_READ_UNCOMPRESSED;
     gucinfo->landmark = 0;
     gucinfo->handler = 0;
+    gucinfo->max_screen_width = 0;
+    gucinfo->max_screen_height = 0;
 }
 
 void

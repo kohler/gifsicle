@@ -315,7 +315,9 @@ and
 .Op \-\-unoptimize ,
 allocate memory in proportion to the screen. When an output's logical
 screen would exceed the limit, gifsicle reports an error and doesn't write
-that output; it also won't unoptimize such an input. The limit doesn't apply to an explicit
+that output; it also won't unoptimize such an input. A frame that is itself
+larger than the limit is treated the same way, even if it lies outside the
+logical screen or would be cropped. The limit doesn't apply to an explicit
 .Op \-\-logical\-screen
 size or to resize options, but it does apply to frames that extend beyond
 an explicit logical screen.

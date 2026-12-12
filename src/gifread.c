@@ -544,6 +544,28 @@ read_compressed_image(Gif_Context *gfc, Gif_Image *gfi, Gif_Reader *grr)
 }
 
 
+/* Return nonzero iff `gfi` is larger than the caller's screen size limit. */
+static inline int
+image_exceeds_limit(const Gif_UncompressInfo *gucinfo, const Gif_Image *gfi)
+{
+    return (gucinfo->max_screen_width > 0
+            && gfi->width > gucinfo->max_screen_width)
+        || (gucinfo->max_screen_height > 0
+            && gfi->height > gucinfo->max_screen_height);
+}
+
+static void
+limit_error(Gif_Context *gfc, const char *prefix)
+{
+    char buf[256];
+    snprintf(buf, sizeof(buf), "%sviolates %dx%d screen size limit", prefix,
+             gfc->gucinfo->max_screen_width > 0
+             ? gfc->gucinfo->max_screen_width : GIF_MAX_SCREEN_WIDTH,
+             gfc->gucinfo->max_screen_height > 0
+             ? gfc->gucinfo->max_screen_height : GIF_MAX_SCREEN_HEIGHT);
+    gif_read_error(gfc, 1, buf);
+}
+
 static int
 uncompress_image(Gif_Context *gfc, Gif_Image *gfi, Gif_Reader *grr)
 {
@@ -589,6 +611,13 @@ Gif_FullUncompressImage(Gif_Stream* gfs, Gif_Image* gfi, const Gif_UncompressInf
   gfc.gfi = gfi;
   gfc.gucinfo = gucinfo;
   gfc.errors[0] = gfc.errors[1] = 0;
+
+  /* refuse an image larger than the screen size limit before allocating */
+  if (image_exceeds_limit(gucinfo, gfi)) {
+    limit_error(&gfc, "image ");
+    gif_read_error(&gfc, -1, 0);
+    return 0;
+  }
 
   gfc.prefix = Gif_NewArray(Gif_Code, GIF_MAX_CODE);
   gfc.suffix = Gif_NewArray(uint8_t, GIF_MAX_CODE);
@@ -649,6 +678,12 @@ read_image(Gif_Reader *grr, Gif_Context *gfc, Gif_Image *gfi)
   if ((unsigned) gfi->left + (unsigned) gfi->width > 0xFFFF
       || (unsigned) gfi->top + (unsigned) gfi->height > 0xFFFF) {
       gif_read_error(gfc, 1, "ignoring frame, violates 65535x65535 screen size limit");
+      Gif_MakeImageEmpty(gfi);
+      read_flags = 0;
+  }
+  /* If larger than the caller's screen size limit, error. */
+  if (image_exceeds_limit(gfc->gucinfo, gfi)) {
+      limit_error(gfc, "ignoring frame, ");
       Gif_MakeImageEmpty(gfi);
       read_flags = 0;
   }

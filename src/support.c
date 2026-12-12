@@ -1573,6 +1573,31 @@ merge_frame_interval(Gt_Frameset *fset, int f1, int f2,
     goto error;
   }
 
+  /* Refuse frames larger than the screen size limit before uncompressing
+     them. Such a frame can't fit on an allowed screen, but only the first
+     frame grows the screen, so a later one would otherwise go unnoticed and
+     cost memory in proportion to its size. An explicit --logical-screen
+     raises the limit, as it does for the screen itself. */
+  {
+    int max_w = output_data->max_screen_width;
+    int max_h = output_data->max_screen_height;
+    if (output_data->screen_mode == 1) {
+      max_w = output_data->screen_width > max_w ? output_data->screen_width : max_w;
+      max_h = output_data->screen_height > max_h ? output_data->screen_height : max_h;
+    }
+    for (i = 0; i < nmerger; i++) {
+      Gif_Image *gfi = merger[i]->image;
+      if (gfi->width > max_w || gfi->height > max_h) {
+        lerror(merger[i]->stream->landmark,
+               "frame size %dx%d too large\n"
+               "  (The limit is %dx%d. Change it with %<--max-screen%>, or\n"
+               "  set the screen size with %<--logical-screen%>.)",
+               gfi->width, gfi->height, max_w, max_h);
+        goto error;
+      }
+    }
+  }
+
   /* decide whether stream is huge */
   {
     size_t s;

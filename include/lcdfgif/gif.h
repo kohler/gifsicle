@@ -151,11 +151,18 @@ typedef         void (*Gif_ReadErrorHandler)(Gif_Stream* gfs,
 
 /* Options for reading and uncompressing GIFs.
    `flags` is a combination of GIF_READ_ flags; `landmark` names the input in
-   error messages; `handler` receives errors and warnings. */
+   error messages; `handler` receives errors and warnings. If
+   `max_screen_width` or `max_screen_height` is positive, it is a screen size
+   limit: the decoder won't allocate memory for an image wider than
+   `max_screen_width` or taller than `max_screen_height`. Reading a GIF
+   reports an error for such an image and replaces it with an empty frame;
+   Gif_FullUncompressImage reports an error and returns 0. */
 typedef struct {
     int flags;
     const char* landmark;
     Gif_ReadErrorHandler handler;
+    int max_screen_width;
+    int max_screen_height;
 } Gif_UncompressInfo;
 
 typedef struct {

@@ -933,12 +933,25 @@ input_stream(const char *name)
   def_frame = old_def_frame;
 
   if (gtst.unoptimizing) {
+    /* Unoptimizing uncompresses every frame, so check frame sizes as well
+       as the screen: a frame can be larger than the screen. */
+    int too_large_frame = -1;
     Gif_CalculateScreenSize(gfs, 0);
+    for (i = 0; i < gfs->nimages && too_large_frame < 0; i++)
+      if (gfs->images[i]->width > gtst.max_screen_width
+          || gfs->images[i]->height > gtst.max_screen_height)
+        too_large_frame = i;
     if (gfs->screen_width > gtst.max_screen_width
         || gfs->screen_height > gtst.max_screen_height) {
       lerror(name, "screen size %dx%d too large to unoptimize\n"
              "  (The limit is %dx%d. Change it with %<--max-screen%>.)",
              gfs->screen_width, gfs->screen_height,
+             gtst.max_screen_width, gtst.max_screen_height);
+    } else if (too_large_frame >= 0) {
+      lerror(name, "frame size %dx%d too large to unoptimize\n"
+             "  (The limit is %dx%d. Change it with %<--max-screen%>.)",
+             gfs->images[too_large_frame]->width,
+             gfs->images[too_large_frame]->height,
              gtst.max_screen_width, gtst.max_screen_height);
     } else if (!Gif_FullUnoptimize(gfs, GIF_UNOPTIMIZE_SIMPLEST_DISPOSAL)) {
       if (!gtmsgs.unoptimize_complexity_context) {
