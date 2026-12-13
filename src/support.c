@@ -501,8 +501,12 @@ image_info(FILE *where, Gif_Stream *gfs, Gif_Image *gfi, int flags)
 
   verbose_endline();
   fprintf(where, "  + image #%d ", num);
-  if (Gif_ImageName(gfi))
-    fprintf(where, "#%s ", Gif_ImageName(gfi));
+  if (Gif_ImageName(gfi)) {
+    const char* name = Gif_ImageName(gfi);
+    fputc('#', where);
+    safe_puts(name, strlen(name), where);
+    fputc(' ', where);
+  }
 
   fprintf(where, "%dx%d", gfi->width, gfi->height);
   if (gfi->left || gfi->top)
@@ -558,7 +562,7 @@ explode_filename(const char *filename, int number, const char *name, int max_nim
 {
   char *s;
   int l;
-  if (name && (strlen(name) > 256 || strchr(name, '/')))
+  if (name && (strlen(name) > 256 || strpbrk(name, "/\\:")))
     name = 0;
 
   l = strlen(filename) + (name ? strlen(name) : 10);
