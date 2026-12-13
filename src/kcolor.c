@@ -324,9 +324,7 @@ kchistitem* kchist_add(kchist* kch, kcolor k, kchist_count_t count) {
         khi->ka = ka;
         ++kch->n;
     }
-    khi->count += count;
-    if (khi->count < count)
-        khi->count = (kchist_count_t) -1;
+    khi->count = kchist_count_add(khi->count, count);
     return khi;
 }
 
@@ -365,9 +363,10 @@ void kchist_compress(kchist* kch) {
     kch->capacity = 0;
 }
 
-void kchist_make(kchist* kch, Gif_Stream* gfs, uint32_t* ntransp_store) {
-    uint32_t gcount[256], lcount[256];
-    uint32_t nbackground = 0, ntransparent = 0;
+void kchist_make(kchist* kch, Gif_Stream* gfs,
+                 kchist_count_t* ntransp_store) {
+    kchist_count_t gcount[256], count[256];
+    kchist_count_t nbackground = 0, ntransparent = 0;
     int x, y, i, imagei;
     kchist_init(kch);
 
@@ -378,16 +377,11 @@ void kchist_make(kchist* kch, Gif_Stream* gfs, uint32_t* ntransp_store) {
     for (imagei = 0; imagei < gfs->nimages; ++imagei) {
         Gif_Image* gfi = gfs->images[imagei];
         Gif_Colormap* gfcm = gfi->local ? gfi->local : gfs->global;
-        uint32_t* count = gfi->local ? lcount : gcount;
-        uint32_t old_transparent_count = 0;
         int only_compressed = (gfi->img == 0);
         if (!gfcm)
             continue;
-        if (count == lcount)
-            for (i = 0; i != 256; ++i)
-                count[i] = 0;
-        if (gfi->transparent >= 0)
-            old_transparent_count = count[gfi->transparent];
+        for (i = 0; i != 256; ++i)
+            count[i] = 0;
 
         /* unoptimize the image if necessary */
         if (only_compressed)
@@ -400,21 +394,28 @@ void kchist_make(kchist* kch, Gif_Stream* gfs, uint32_t* ntransp_store) {
                 ++count[*data];
         }
 
-        /* add counted colors to global histogram (local only) */
-        if (gfi->local)
+        if (gfi->transparent >= 0) {
+            ntransparent = kchist_count_add(ntransparent,
+                                            count[gfi->transparent]);
+            count[gfi->transparent] = 0;
+        }
+
+        /* add counted colors to the histogram (local colormap) or to the
+           global colormap's counts */
+        if (gfi->local) {
             for (i = 0; i != gfcm->ncol; ++i)
-                if (count[i] && i != gfi->transparent)
+                if (count[i])
                     kchist_add(kch, kc_makegfcg(&gfcm->col[i]), count[i]);
-        if (gfi->transparent >= 0
-            && count[gfi->transparent] != old_transparent_count) {
-            ntransparent += count[gfi->transparent] - old_transparent_count;
-            count[gfi->transparent] = old_transparent_count;
+        } else {
+            for (i = 0; i != 256; ++i)
+                gcount[i] = kchist_count_add(gcount[i], count[i]);
         }
 
         /* if this image has background disposal, count its size towards the
            background's pixel count */
         if (gfi->disposal == GIF_DISPOSAL_BACKGROUND)
-            nbackground += (unsigned) gfi->width * (unsigned) gfi->height;
+            nbackground = kchist_count_add(nbackground, (unsigned) gfi->width
+                                           * (unsigned) gfi->height);
 
         /* throw out compressed image if necessary */
         if (only_compressed)
@@ -423,9 +424,10 @@ void kchist_make(kchist* kch, Gif_Stream* gfs, uint32_t* ntransp_store) {
 
     if (gfs->images[0]->transparent < 0
         && gfs->global && gfs->background < gfs->global->ncol)
-        gcount[gfs->background] += nbackground;
+        gcount[gfs->background] = kchist_count_add(gcount[gfs->background],
+                                                   nbackground);
     else
-        ntransparent += nbackground;
+        ntransparent = kchist_count_add(ntransparent, nbackground);
 
     if (gfs->global)
         for (i = 0; i != gfs->global->ncol; ++i)

@@ -1054,7 +1054,7 @@ do_colormap_change(Gif_Stream *gfs)
 
     /* set up the histogram */
     {
-      uint32_t ntransp;
+      kchist_count_t ntransp;
       int i, any_locals = 0;
       for (i = 0; i < gfs->nimages; i++)
         if (gfs->images[i]->local)

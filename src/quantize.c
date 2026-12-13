@@ -24,7 +24,7 @@
 typedef struct {
     int first;
     int size;
-    uint32_t pixel;
+    kchist_count_t pixel;
 } adaptive_slot;
 
 Gif_Colormap* colormap_median_cut(kchist* kch, Gt_OutputData* od)
@@ -68,7 +68,7 @@ Gif_Colormap* colormap_median_cut(kchist* kch, Gt_OutputData* od)
 
         /* 2.1. pick the slot to split. */
         {
-            uint32_t split_pixel = 0;
+            kchist_count_t split_pixel = 0;
             for (i = 0; i < nadapt; i++)
                 if (slots[i].size >= 2 && slots[i].pixel > split_pixel) {
                     split = &slots[i];
@@ -106,9 +106,9 @@ Gif_Colormap* colormap_median_cut(kchist* kch, Gt_OutputData* od)
 
         /* 2.4. decide where to split the slot and split it there. */
         {
-            uint32_t half_pixels = split->pixel / 2;
-            uint32_t pixel_accum = slice[0].count;
-            uint32_t diff1, diff2;
+            kchist_count_t half_pixels = split->pixel / 2;
+            kchist_count_t pixel_accum = slice[0].count;
+            kchist_count_t diff1, diff2;
             for (i = 1; i < split->size - 1 && pixel_accum < half_pixels; i++)
                 pixel_accum += slice[i].count;
 
@@ -130,16 +130,21 @@ Gif_Colormap* colormap_median_cut(kchist* kch, Gt_OutputData* od)
         }
     }
 
-    /* 3. make the new palette by choosing one color from each slot. */
+    /* 3. make the new palette by choosing one color from each slot. Weight
+       colors by their own counts: `slots[i].pixel` wraps if the slot's total
+       exceeds a `kchist_count_t`. */
     for (i = 0; i < nadapt; i++) {
-        double px[3];
+        double px[3], pixel = 0;
         kchistitem* slice = &kch->h[ slots[i].first ];
         kcolor kc;
-        uint32_t pixel = slots[i].pixel ? slots[i].pixel : 1;
         px[0] = px[1] = px[2] = 0;
-        for (j = 0; j != slots[i].size; ++j)
+        for (j = 0; j != slots[i].size; ++j) {
             for (k = 0; k != 3; ++k)
                 px[k] += slice[j].ka.a[k] * (double) slice[j].count;
+            pixel += slice[j].count;
+        }
+        if (!pixel)
+            pixel = 1;
         kc.a[0] = (int) (px[0] / pixel);
         kc.a[1] = (int) (px[1] / pixel);
         kc.a[2] = (int) (px[2] / pixel);
