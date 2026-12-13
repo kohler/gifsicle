@@ -1,6 +1,27 @@
 Gifsicle NEWS
 =============
 
+## Version 1.100 – 13.Dec.2026
+
+* Fix security bugs: a crafted GIF could cause out-of-bounds heap writes
+  when decoded (Fabio Gritti and Praneeth Bala report) or when an image
+  compressed to 512MB or more.
+
+* `--max-screen` also limits frame sizes, and is checked before frames are
+  uncompressed.
+
+* `--explode-by-name` ignores frame names containing `/`, `\`, or `:`.
+  `--info` escapes control characters in frame names.
+
+* Bug fixes
+
+  * Resizing uses less memory.
+  * Report an error when an image is too large to compress.
+  * Frame changes work on an input inserted into another GIF.
+  * Decode images with LZW minimum code size 0 or 1 as browsers do.
+  * Fix `--colors` and gifdiff on GIFs with very many pixels or colors.
+
+
 ## Version 1.99 – 24.Nov.2026
 
 * Bug fixes

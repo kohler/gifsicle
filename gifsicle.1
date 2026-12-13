@@ -1,6 +1,6 @@
 .\" -*- mode: nroff -*-
 .AM
-.ds V 1.99
+.ds V 1.100
 .ds E " \-\- 
 .if t .ds E \(em
 .de Op
@@ -205,9 +205,9 @@ and the numeric extension is the frame number.
 Same as
 .Op \-\-explode ","
 but write any named frames to files \(oqxxx.\fIname\fR\(cq instead of
-\(oqxxx.\fIframe-number\fR\(cq.  Frames are named using the
+\(oqxxx.\fIframe-number\fR\(cq. Frame names use the extension set by the
 .Qo \-\-name
-option.
+option; names containing dangerous characters are not used.
 '
 .\" -----------------------------------------------------------------
 .SS General Options
