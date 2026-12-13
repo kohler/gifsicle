@@ -958,12 +958,10 @@ read_text_colormap(FILE *f, const char *name)
   while (fgets(buf, BUFSIZ, f)) {
 
     if (sscanf(buf, "%g %g %g", &fred, &fgreen, &fblue) == 3) {
-      if (fred < 0) fred = 0;
-      if (fgreen < 0) fgreen = 0;
-      if (fblue < 0) fblue = 0;
-      red = (unsigned)(fred + .5);
-      green = (unsigned)(fgreen + .5);
-      blue = (unsigned)(fblue + .5);
+      /* clamp before converting; NaN becomes 0 */
+      red = fred >= 0 ? (unsigned) ((fred < 255 ? fred : 255) + .5) : 0;
+      green = fgreen >= 0 ? (unsigned) ((fgreen < 255 ? fgreen : 255) + .5) : 0;
+      blue = fblue >= 0 ? (unsigned) ((fblue < 255 ? fblue : 255) + .5) : 0;
       goto found;
 
     } else if (buf[0] == '#'
