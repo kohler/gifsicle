@@ -198,13 +198,21 @@ void kc_set_gamma(int type, double gamma) {
     cur_gamma = gamma;
 }
 
+/* Return the 8-bit color nearest `x` in gamma space, each component
+   shifted left by 7. */
 kcolor kc_revgamma_transform(kcolor x) {
     int d;
     for (d = 0; d != 3; ++d) {
-        int c = gamma_tables[1][x.a[d] >> 7];
-        while (c < 0x7F80 && x.a[d] >= gamma_tables[0][(c + 0x80) >> 7])
-            c += 0x80;
-        x.a[d] = c;
+        int v = gamma_tables[1][x.a[d] >> 7] >> 7;
+        while (v < 255 && x.a[d] >= gamma_tables[0][v + 1])
+            ++v;
+        while (v > 0 && x.a[d] < gamma_tables[0][v])
+            --v;
+        /* now gamma(v) <= x < gamma(v + 1) */
+        if (v < 255
+            && gamma_tables[0][v + 1] - x.a[d] < x.a[d] - gamma_tables[0][v])
+            ++v;
+        x.a[d] = v << 7;
     }
     return x;
 }
