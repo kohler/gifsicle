@@ -795,7 +795,7 @@ static int scale_image_add_colors(scale_context* sctx, Gif_Image* gfo) {
 
 static void scale_image_complete(scale_context* sctx, Gif_Image* gfo) {
     int yo, xo, transparent = sctx->gfi->transparent;
-    unsigned dist, dist2, max_dist;
+    unsigned dist, dist2, max_dist, prev_max_dist = (unsigned) -1;
 
  retry:
     max_dist = 0;
@@ -846,9 +846,11 @@ static void scale_image_complete(scale_context* sctx, Gif_Image* gfo) {
         }
     }
 
-    /* maybe add some colors */
-    if (max_dist > sctx->max_desired_dist) {
+    /* maybe add some colors, while that still reduces the error (8-bit
+       rounding can make max_desired_dist unreachable) */
+    if (max_dist > sctx->max_desired_dist && max_dist < prev_max_dist) {
         Gif_Colormap* gfcm = sctx->gfi->local ? sctx->gfi->local : sctx->gfs->global;
+        prev_max_dist = max_dist;
         if (gfcm->ncol < sctx->scale_colors
             && scale_image_add_colors(sctx, gfo)) {
             if (!sctx->gfi->local)
