@@ -808,21 +808,28 @@ static void scale_image_complete(scale_context* sctx, Gif_Image* gfo) {
                                          + gfo->left];
         for (xo = 0; xo != gfo->width; ++xo)
             if (xscr[xo].a[3]) {
-                data[xo] = kd3_closest_transformed(sctx->kd3, xscr[xo].k, &dist);
+                int c = kd3_closest_transformed(sctx->kd3, xscr[xo].k, &dist);
                 /* maybe previous color is actually closer to desired */
                 if (transparent >= 0 && oscr[xo].a[3]) {
                     dist2 = kc_distance(oscr[xo].k, xscr[xo].k);
                     if (dist2 <= dist) {
-                        data[xo] = transparent;
+                        c = transparent;
                         dist = dist2;
                     }
                 }
+                /* a colormap with no opaque colors (c < 0) leaves the
+                   pixel transparent */
+                if (c < 0)
+                    c = transparent >= 0 ? transparent : 0;
+                data[xo] = c;
                 max_dist = dist > max_dist ? dist : max_dist;
             } else if (transparent >= 0)
                 data[xo] = transparent;
-            else
+            else {
                 /* no input pixel contributed, but the image is opaque */
-                data[xo] = kd3_closest_transformed(sctx->kd3, oscr[xo].a[3] ? oscr[xo].k : xscr[xo].k, &dist);
+                int c = kd3_closest_transformed(sctx->kd3, oscr[xo].a[3] ? oscr[xo].k : xscr[xo].k, &dist);
+                data[xo] = c >= 0 ? c : 0;
+            }
     }
 
     /* if the global colormap has changed, we must retry

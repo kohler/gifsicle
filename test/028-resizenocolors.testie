@@ -1,0 +1,34 @@
+%script
+# three.gif has 257 colors: frame #0 has a 256-color local colormap, frame #1
+# is blue from the global colormap, and frame #2 is entirely transparent.
+# Merging therefore gives frame #2 a local colormap with no colors. Lanczos
+# resizing spreads frame #1's blue into frame #2's edge pixels; frame #2 has
+# no color for them and must leave them transparent, so it stays redundant.
+gifsicle -w --resize-method=lanczos3 --scale 4 three.gif -o out.gif
+gifsicle -w out.gif '#0-1' -o two.gif
+gifdiff -w two.gif out.gif && echo same
+
+%file -e three.gif
+R0lGODlhMAAIAIAAAAAA/////ywAAAAAIAAIAIcAAAAAEQAAIgAAMwAARAAAVQAAZgAAdwAAiAAA
+mQAAqgAAuwAAzAAA3QAA7gAA/wARAAAREQARIgARMwARRAARVQARZgARdwARiAARmQARqgARuwAR
+zAAR3QAR7gAR/wAiAAAiEQAiIgAiMwAiRAAiVQAiZgAidwAiiAAimQAiqgAiuwAizAAi3QAi7gAi
+/wAzAAAzEQAzIgAzMwAzRAAzVQAzZgAzdwAziAAzmQAzqgAzuwAzzAAz3QAz7gAz/wBEAABEEQBE
+IgBEMwBERABEVQBEZgBEdwBEiABEmQBEqgBEuwBEzABE3QBE7gBE/wBVAABVEQBVIgBVMwBVRABV
+VQBVZgBVdwBViABVmQBVqgBVuwBVzABV3QBV7gBV/wBmAABmEQBmIgBmMwBmRABmVQBmZgBmdwBm
+iABmmQBmqgBmuwBmzABm3QBm7gBm/wB3AAB3EQB3IgB3MwB3RAB3VQB3ZgB3dwB3iAB3mQB3qgB3
+uwB3zAB33QB37gB3/wCIAACIEQCIIgCIMwCIRACIVQCIZgCIdwCIiACImQCIqgCIuwCIzACI3QCI
+7gCI/wCZAACZEQCZIgCZMwCZRACZVQCZZgCZdwCZiACZmQCZqgCZuwCZzACZ3QCZ7gCZ/wCqAACq
+EQCqIgCqMwCqRACqVQCqZgCqdwCqiACqmQCqqgCquwCqzACq3QCq7gCq/wC7AAC7EQC7IgC7MwC7
+RAC7VQC7ZgC7dwC7iAC7mQC7qgC7uwC7zAC73QC77gC7/wDMAADMEQDMIgDMMwDMRADMVQDMZgDM
+dwDMiADMmQDMqgDMuwDMzADM3QDM7gDM/wDdAADdEQDdIgDdMwDdRADdVQDdZgDddwDdiADdmQDd
+qgDduwDdzADd3QDd7gDd/wDuAADuEQDuIgDuMwDuRADuVQDuZgDudwDuiADumQDuqgDuuwDuzADu
+3QDu7gDu/wD/AAD/EQD/IgD/MwD/RAD/VQD/ZgD/dwD/iAD/mQD/qgD/uwD/zAD/3QD/7gD//wAI
+/wABBBAwgEABAwcQJFCwgEEDBw8gRJAwgUIFCxcwZNCwgUMHDx9AhBAxgkQJEydQpFCxgkULFy9g
+xJAxg0YNGzdw5NCxg0cPHz+ABBEyhEgRI0eQJFGyhEkTJ0+gRJEyhUoVK1ewZNGyhUsXL1/AhBEz
+hkwZM2fQpFGzhk0bN2/gxJEzh04dO3fw5NGzh08fP38ABRI0iFAhQ4cQJVK0iFEjR48gRZI0iVIl
+S5cwZdK0iVMnT59AhRI1ilQpU6dQpVK1ilUrV69gxZI1i1YtW7dw5dK1i1cvX7+ABRM2jFgxY8eQ
+JVO2jFkzZ8+gRZM2jVo1a9ewZdO2jVs3b9/AhSQTN45cOXPn0KVTt45dO3fv4MWTN49ePXv38OXT
+t49fP3//BAQALCAAAAAIAAgAAAIGhI+py+1dACH5BAEAAAEALCgAAAAIAAgAAAIGjI+py+1dADs=
+
+%expect stdout
+same
