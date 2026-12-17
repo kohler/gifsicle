@@ -40,17 +40,27 @@ static int over_budget(const Gif_Stream* gfs, unsigned long w, unsigned long h) 
 int gifsicle_fuzz_resize_stream(Gif_Stream* gfs, double new_width, double new_height,
                                 int flags, int method, int scale_colors,
                                 int nthreads) {
-    int w, h;
+    int w, h, nw, nh;
     Gif_CalculateScreenSize(gfs, 0);
-    w = gfs->screen_width;
-    h = gfs->screen_height;
+    nw = w = gfs->screen_width;
+    nh = h = gfs->screen_height;
     /* the resizer has screen-sized buffers for both the input and the
-       output; resize_stream reports results too large for a GIF itself */
-    if (gfs->nimages > 0 && w > 0 && h > 0
-        && (over_budget(gfs, w, h)
-            || (resize_dimensions(&w, &h, new_width, new_height, flags) == 0
-                && over_budget(gfs, w, h))))
-        return -1;
+       output; resize_stream reports results too large for a GIF itself.
+       The box method's work per frame is the larger width times the larger
+       height, which matters when it shrinks one dimension and grows the
+       other. */
+    if (gfs->nimages > 0 && w > 0 && h > 0) {
+        if (over_budget(gfs, w, h))
+            return -1;
+        if (resize_dimensions(&nw, &nh, new_width, new_height, flags) == 0) {
+            if (method == SCALE_METHOD_BOX) {
+                nw = nw > w ? nw : w;
+                nh = nh > h ? nh : h;
+            }
+            if (over_budget(gfs, nw, nh))
+                return -1;
+        }
+    }
     return resize_stream(gfs, new_width, new_height, flags, method,
                          scale_colors, nthreads);
 }
