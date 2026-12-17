@@ -48,16 +48,19 @@ int gifsicle_fuzz_resize_stream(Gif_Stream* gfs, double new_width, double new_he
        output; resize_stream reports results too large for a GIF itself.
        The box method's work per frame is the larger width times the larger
        height, which matters when it shrinks one dimension and grows the
-       other. */
+       other. With --resize-colors, the resizer can look up the color of
+       every output pixel several times, so count that as more pixels. */
     if (gfs->nimages > 0 && w > 0 && h > 0) {
         if (over_budget(gfs, w, h))
             return -1;
         if (resize_dimensions(&nw, &nh, new_width, new_height, flags) == 0) {
+            unsigned long work_h;
             if (method == SCALE_METHOD_BOX) {
                 nw = nw > w ? nw : w;
                 nh = nh > h ? nh : h;
             }
-            if (over_budget(gfs, nw, nh))
+            work_h = (unsigned long) nh * (scale_colors > 0 ? 4 : 1);
+            if (over_budget(gfs, nw, work_h))
                 return -1;
         }
     }
