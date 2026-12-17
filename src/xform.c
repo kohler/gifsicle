@@ -965,77 +965,6 @@ static inline float mix_factor(int val, const float bounds[2]) {
         return 1.0;
 }
 
-typedef struct scale_mixinfo {
-    uint16_t xi;
-    uint16_t xo;
-    float f;
-} scale_mixinfo;
-
-static void scale_image_data_mix(scale_context* sctx, Gif_Image* gfo) {
-    int xi, xi0, xi1, xo, yo, i, j, nmix = 0, mixcap = sctx->iscr.width * 2;
-    scale_color* sc = Gif_NewArray(scale_color, gfo->width);
-    scale_color* ky;
-    scale_mixinfo* mix = Gif_NewArray(scale_mixinfo, mixcap);
-
-    scale_image_prepare(sctx);
-
-    /* construct mixinfo */
-    for (xo = 0; xo != gfo->width; ++xo) {
-        pixel_range2 xpr = make_pixel_range2(xo + gfo->left, sctx->oscr.width,
-                                             sctx->iscr.width, sctx->oxf);
-        while (nmix + xpr.hi - xpr.lo > mixcap) {
-            mixcap *= 2;
-            Gif_ReArray(mix, scale_mixinfo, mixcap);
-        }
-        for (i = xpr.lo; i < xpr.hi; ++i, ++nmix) {
-            mix[nmix].xi = i;
-            mix[nmix].xo = xo;
-            mix[nmix].f = mix_factor(i, xpr.bounds);
-        }
-    }
-
-    /* find the input columns [xi0, xi1) that contribute to the output */
-    xi0 = xi1 = nmix ? mix[0].xi : 0;
-    for (i = 0; i != nmix; ++i) {
-        xi0 = mix[i].xi < xi0 ? mix[i].xi : xi0;
-        xi1 = mix[i].xi >= xi1 ? mix[i].xi + 1 : xi1;
-    }
-    ky = Gif_NewArray(scale_color, xi1 > xi0 ? xi1 - xi0 : 1);
-
-    for (yo = 0; yo != gfo->height; ++yo) {
-        pixel_range2 ypr = make_pixel_range2(yo + gfo->top, sctx->oscr.height,
-                                             sctx->iscr.height, sctx->oyf);
-
-        /* mix those columns' input rows... (mixing each output pixel's
-           input pixels directly would cost input rows times output
-           columns, which is slow when one dimension grows a lot) */
-        for (xi = xi0; xi != xi1; ++xi)
-            sc_clear(&ky[xi - xi0]);
-        for (j = ypr.lo; j < ypr.hi; ++j) {
-            float jf = mix_factor(j, ypr.bounds) * sctx->ixf * sctx->iyf;
-            const scale_color* indata = &sctx->iscr.data[sctx->iscr.width*j];
-            for (xi = xi0; xi != xi1; ++xi)
-                SCVEC_ADDVxF(ky[xi - xi0], indata[xi], jf);
-        }
-
-        /* ...then mix the columns */
-        for (xo = 0; xo != gfo->width; ++xo)
-            sc_clear(&sc[xo]);
-        for (i = 0; i != nmix; ++i)
-            SCVEC_ADDVxF(sc[mix[i].xo], ky[mix[i].xi - xi0], mix[i].f);
-
-        /* generate output */
-        scale_image_output_row(sctx, sc, gfo, yo);
-    }
-
-    scale_image_complete(sctx, gfo);
-
-    Gif_DeleteArray(sc);
-    Gif_DeleteArray(ky);
-    Gif_DeleteArray(mix);
-}
-
-
 static void scale_weightset_add(scale_weightset* wset,
                                 int ipos, int opos, double w) {
     if (wset->n && wset->ws[wset->n - 1].ipos == ipos
@@ -1128,24 +1057,35 @@ static void scale_weightset_create(scale_weightset* wset, int nin, int nout,
     scale_weightset_add(wset, nin, nout, 0);
 }
 
-static void scale_image_data_weighted(scale_context* sctx, Gif_Image* gfo,
-                                      double (*weightf)(double),
-                                      double radius) {
-    int xi, xi0, xi1, xo, yo;
-    scale_color* sc = Gif_NewArray(scale_color, gfo->width);
-    scale_color* ky;
-    const scale_weight* wx0, *wx, *wy;
+/* Weights for the `mix` method: an output pixel averages the input pixels
+   it covers, counting partly covered pixels in proportion. `xyf`
+   scales every weight. */
+static void scale_weightset_create_mix(scale_weightset* wset, int nin, int nout,
+                                       float of, double xyf) {
+    int ipos, opos;
 
-    if (!sctx->xweights.ws) {
-        scale_weightset_create(&sctx->xweights, sctx->iscr.width,
-                               sctx->oscr.width, weightf, radius);
-        scale_weightset_create(&sctx->yweights, sctx->iscr.height,
-                               sctx->oscr.height, weightf, radius);
+    for (opos = 0; opos != nout; ++opos) {
+        pixel_range2 pr = make_pixel_range2(opos, nout, nin, of);
+        for (ipos = pr.lo; ipos < pr.hi; ++ipos) {
+            scale_weightset_add(wset, ipos, opos, mix_factor(ipos, pr.bounds) * xyf);
+        }
     }
+
+    scale_weightset_add(wset, nin, nout, 0);
+}
+
+/* Scale the input screen into `gfo` by sctx->xweights and sctx->yweights,
+   one dimension at a time. */
+static void scale_image_data_weights(scale_context* sctx, Gif_Image* gfo) {
+    int xi, xi0, xi1, yi, yi0, yi1, xo, yo;
+    scale_color* sc = Gif_NewArray(scale_color, gfo->width);
+    scale_color* k;
+    const scale_weight* wx0, *wx, *wy0, *wy;
 
     scale_image_prepare(sctx);
 
-    /* find the input columns [xi0, xi1) that contribute to the output */
+    /* find the input columns [xi0, xi1) and rows [yi0, yi1) that
+       contribute to the output */
     for (wx0 = sctx->xweights.ws; wx0->opos < gfo->left; ++wx0)
         /* skip */;
     xi0 = xi1 = wx0->ipos;
@@ -1153,32 +1093,98 @@ static void scale_image_data_weighted(scale_context* sctx, Gif_Image* gfo,
         xi0 = wx->ipos < xi0 ? wx->ipos : xi0;
         xi1 = wx->ipos >= xi1 ? wx->ipos + 1 : xi1;
     }
-    ky = Gif_NewArray(scale_color, xi1 - xi0);
-
-    for (wy = sctx->yweights.ws; wy->opos < gfo->top; ++wy)
+    for (wy0 = sctx->yweights.ws; wy0->opos < gfo->top; ++wy0)
         /* skip */;
-    for (yo = 0; yo != gfo->height; ++yo) {
-        /* scale those columns by the Y factor... */
-        for (xi = xi0; xi != xi1; ++xi)
-            sc_clear(&ky[xi - xi0]);
-        for (; wy->opos < gfo->top + yo + 1; ++wy) {
-            const scale_color* iscr = &sctx->iscr.data[sctx->iscr.width * wy->ipos];
+    yi0 = yi1 = wy0->ipos;
+    for (wy = wy0; wy->opos < gfo->top + gfo->height; ++wy) {
+        yi0 = wy->ipos < yi0 ? wy->ipos : yi0;
+        yi1 = wy->ipos >= yi1 ? wy->ipos + 1 : yi1;
+    }
+    wy = wy0;
+
+    /* Scaling Y first costs about (input columns) x (output rows) and
+       needs one row of scratch space. That is slow when the width shrinks
+       a lot and the height grows a lot; then scale X first, which costs
+       about (input rows) x (input columns) and needs (output columns) x
+       (input rows) of scratch space, less than the input screen. */
+    if (sctx->oscr.width * 2 > sctx->iscr.width
+        || sctx->oscr.height < sctx->iscr.height * 2) {
+        k = Gif_NewArray(scale_color, xi1 > xi0 ? xi1 - xi0 : 1);
+
+        for (yo = 0; yo != gfo->height; ++yo) {
+            /* scale the input columns by the Y factor... */
             for (xi = xi0; xi != xi1; ++xi)
-                SCVEC_ADDVxF(ky[xi - xi0], iscr[xi], wy->w);
+                sc_clear(&k[xi - xi0]);
+            for (; wy->opos < gfo->top + yo + 1; ++wy) {
+                const scale_color* iscr = &sctx->iscr.data[sctx->iscr.width * wy->ipos];
+                for (xi = xi0; xi != xi1; ++xi)
+                    SCVEC_ADDVxF(k[xi - xi0], iscr[xi], wy->w);
+            }
+            /* ...then by the X factor */
+            for (xo = 0; xo != gfo->width; ++xo)
+                sc_clear(&sc[xo]);
+            for (wx = wx0; wx->opos < gfo->left + gfo->width; ++wx)
+                SCVEC_ADDVxF(sc[wx->opos - gfo->left], k[wx->ipos - xi0], wx->w);
+            /* generate output */
+            scale_image_output_row(sctx, sc, gfo, yo);
         }
-        /* ...then by the X factor */
-        for (xo = 0; xo != gfo->width; ++xo)
-            sc_clear(&sc[xo]);
-        for (wx = wx0; wx->opos < gfo->left + gfo->width; ++wx)
-            SCVEC_ADDVxF(sc[wx->opos - gfo->left], ky[wx->ipos - xi0], wx->w);
-        /* generate output */
-        scale_image_output_row(sctx, sc, gfo, yo);
+
+    } else {
+        size_t nrows = yi1 > yi0 ? yi1 - yi0 : 1;
+        k = Gif_NewArray(scale_color, nrows * gfo->width);
+
+        /* scale the input rows by the X factor... */
+        for (yi = yi0; yi != yi1; ++yi) {
+            const scale_color* iscr = &sctx->iscr.data[sctx->iscr.width * yi];
+            scale_color* kx = &k[(size_t) (yi - yi0) * gfo->width];
+            for (xo = 0; xo != gfo->width; ++xo)
+                sc_clear(&kx[xo]);
+            for (wx = wx0; wx->opos < gfo->left + gfo->width; ++wx)
+                SCVEC_ADDVxF(kx[wx->opos - gfo->left], iscr[wx->ipos], wx->w);
+        }
+
+        for (yo = 0; yo != gfo->height; ++yo) {
+            /* ...then by the Y factor */
+            for (xo = 0; xo != gfo->width; ++xo)
+                sc_clear(&sc[xo]);
+            for (; wy->opos < gfo->top + yo + 1; ++wy) {
+                const scale_color* kx = &k[(size_t) (wy->ipos - yi0) * gfo->width];
+                for (xo = 0; xo != gfo->width; ++xo)
+                    SCVEC_ADDVxF(sc[xo], kx[xo], wy->w);
+            }
+            /* generate output */
+            scale_image_output_row(sctx, sc, gfo, yo);
+        }
     }
 
     scale_image_complete(sctx, gfo);
 
     Gif_DeleteArray(sc);
-    Gif_DeleteArray(ky);
+    Gif_DeleteArray(k);
+}
+
+static void scale_image_data_mix(scale_context* sctx, Gif_Image* gfo) {
+    if (!sctx->xweights.ws) {
+        scale_weightset_create_mix(&sctx->xweights, sctx->iscr.width,
+                                   sctx->oscr.width, sctx->oxf, 1);
+        /* the Y weights carry the scale factor */
+        scale_weightset_create_mix(&sctx->yweights, sctx->iscr.height,
+                                   sctx->oscr.height, sctx->oyf,
+                                   sctx->ixf * sctx->iyf);
+    }
+    scale_image_data_weights(sctx, gfo);
+}
+
+static void scale_image_data_weighted(scale_context* sctx, Gif_Image* gfo,
+                                      double (*weightf)(double),
+                                      double radius) {
+    if (!sctx->xweights.ws) {
+        scale_weightset_create(&sctx->xweights, sctx->iscr.width,
+                               sctx->oscr.width, weightf, radius);
+        scale_weightset_create(&sctx->yweights, sctx->iscr.height,
+                               sctx->oscr.height, weightf, radius);
+    }
+    scale_image_data_weights(sctx, gfo);
 }
 
 static void scale_image_data_catrom(scale_context* sctx, Gif_Image* gfo) {

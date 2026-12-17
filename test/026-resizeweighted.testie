@@ -18,6 +18,10 @@ for m in catrom mitchell lanczos2 lanczos3; do
   gifsicle --resize-method=$m --resize 5000x1 tall.gif -o weighted.gif
   gifdiff point.gif weighted.gif && echo "$m tall to wide same"
 done
+for m in mix catrom mitchell lanczos2 lanczos3; do
+  gifsicle --resize-method=$m --resize 1x5000 point.gif -o weighted.gif
+  gifdiff tall.gif weighted.gif && echo "$m wide to tall same"
+done
 
 %file -e blocks.gif
 R0lGODlhCAAGAIEAAP8AAAD/AAAA/////yH5BAQKAAAALAAAAAAIAAYAAAIlBEEwDMMwBEEwDMMwFEVRHEcQFEVRHEcQDEMQBEFRDEMQBEFRBQAh+QQECgAAACwDAAIAAwACAAACBRxHURxXADs=
@@ -39,3 +43,8 @@ catrom tall to wide same
 mitchell tall to wide same
 lanczos2 tall to wide same
 lanczos3 tall to wide same
+mix wide to tall same
+catrom wide to tall same
+mitchell wide to tall same
+lanczos2 wide to tall same
+lanczos3 wide to tall same
