@@ -855,7 +855,7 @@ input_stream(const char *name)
 
   /* special processing for components after the first */
   if (componentno > 1) {
-    if (mode == BATCHING || mode == INSERTING) {
+    if (mode == BATCHING || mode == INSERTING || nested_mode == BATCHING) {
       stop_error("%s: %<--multifile%> is useful only in merge mode", name);
       Gif_DeleteStream(gfs);
       if (gtmsgs.verbosing)
@@ -873,10 +873,12 @@ input_stream(const char *name)
 
   if (active_output_data.output_name == 0) {
     /* Don't override explicit output names.
-       This code works 'cause output_name is reset to 0 after each output. */
-    if (mode == BATCHING)
+       This code works 'cause output_name is reset to 0 after each output.
+       A frame change such as `--delete` might precede the input. */
+    int top_mode = nested_mode ? nested_mode : mode;
+    if (top_mode == BATCHING)
       active_output_data.output_name = input_name;
-    else if (mode == EXPLODING) {
+    else if (top_mode == EXPLODING) {
       /* Explode into current directory. */
       const char *explode_name = (input_name ? input_name : "#stdin#");
       const char *slash = strrchr(explode_name, PATHNAME_SEPARATOR);
