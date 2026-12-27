@@ -226,9 +226,7 @@ static inline int kd3_closest8g(kd3_tree* kd3, int a0, int a1, int a2) {
 void kd3_disable(kd3_tree* kd3, int i);
 
 /* enable all color indexes in `*kd3` */
-static inline void kd3_enable_all(kd3_tree* kd3) {
-    kd3->disabled = -1;
-}
+void kd3_enable_all(kd3_tree* kd3);
 
 
 /* Pixel counts saturate at the maximum `kchist_count_t`. */

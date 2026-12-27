@@ -6,7 +6,17 @@ for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
   gifsicle -j2 --resize 7x7 thr.gif -o threaded.gif
   cmp -s serial.gif threaded.gif || echo "run $i differs"
 done
+# dup.gif's two colors are the same; frame 1 is transparent, frame 2 opaque
+gifsicle --resize 24x24 dup.gif -o serial.gif
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+  gifsicle -j2 --resize 24x24 dup.gif -o threaded.gif
+  cmp -s serial.gif threaded.gif || echo "dup run $i differs"
+done
 echo done
+
+%file -e dup.gif
+R0lGODlhEAAQAPAAAAAAAAAAACH5BAEAAAAALAAAAAAQABAAAAIOhI+py+0Po5y02ouzPgUALAAA
+AAAQABAAAAIOhI+py+0Po5y02ouzPgUAOw==
 
 %file -e thr.gif
 R0lGODlhBAAEAPEAAP8AAAAA/wD/AAAAACwAAAAABAAEAAAICQABCBxIsCCAgAAh+QQIAAAAACwA
