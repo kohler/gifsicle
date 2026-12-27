@@ -84,13 +84,19 @@ int gifsicle_fuzz_full_unoptimize(Gif_Stream* gfs, int flags) {
 
 /* Mapping to a new colormap, especially with dithering, costs time for every
    image pixel. Unoptimizing and frame selection can multiply the input's
-   pixels. */
+   pixels. Error-diffusion dithering searches the new colormap for every
+   pixel, and a search far from every color (easy with --gamma=oklab) can
+   visit most of the colormap, so count those pixels as more. */
 void gifsicle_fuzz_colormap_stream(Gif_Stream* gfs, Gif_Colormap* new_cm,
                                    Gt_OutputData* od, int allow_shrink) {
     unsigned long long px = 0;
     int i;
     for (i = 0; i < gfs->nimages; ++i)
         px += (unsigned long long) gfs->images[i]->width * gfs->images[i]->height;
+    if (od->dither_type == dither_default
+        || od->dither_type == dither_floyd_steinberg
+        || od->dither_type == dither_atkinson)
+        px *= 8;
     if (px > FUZZ_MAX_TOTAL_PIXELS)
         fuzz_over_budget = 1;
     else
