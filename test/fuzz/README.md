@@ -158,7 +158,9 @@ Besides sanitizer errors, a run fails if:
 * `gifsicle_main` returns a status other than 0 or 1;
 * gifsicle writes a GIF (to a file or stdout) that `gifcheck.c`, an
   independent strict decoder, rejects; that gifsicle's own reader decodes
-  differently; or that gifsicle can't reread without errors or warnings;
+  differently; or that gifsicle can't reread without errors or warnings
+  (stdout can hold one GIF for each `-o -` in the command, since batch mode
+  writes them one after another);
 * adding `--careful` or `--conserve-memory` to the command (unless it uses
   `--lossy` or reads back a file it wrote, as `--batch a.gif a.gif` does)
   changes its status or how its output GIFs look;

@@ -12,7 +12,9 @@
    * gifsicle_main returns a status other than 0 or 1;
    * gifsicle writes a GIF (to a file or to stdout) that gifcheck.c, a
      strict decoder, rejects; that gifsicle's own reader decodes
-     differently; or that gifsicle can't reread without complaint;
+     differently; or that gifsicle can't reread without complaint (stdout
+     can hold a GIF for each `-o -`: batch mode writes them one after
+     another);
    * adding --careful or --conserve-memory to the command (unless it is
      lossy or reads back a file it wrote) changes its status or how its
      output GIFs look;
@@ -578,11 +580,48 @@ static void check_gif(const char* name, const char* data, size_t len) {
     gc_free(&gf);
 }
 
+/* In batch mode, gifsicle writes a GIF to its standard output for each
+   `-o -`, one after another, as --multifile reads them. Returns how many
+   GIFs `spec` might write there: 1, or the number of arguments that could
+   name the standard output (`-o-`, `--output=-`, or the `-` of `-o -`). */
+static int max_stdout_gifs(const run_spec* spec) {
+    int i, n = 0;
+    for (i = 1; i < spec->argc; ++i) {
+        const char* arg = spec->argv[i];
+        n += arg[0] == '-' && arg[strlen(arg) - 1] == '-';
+    }
+    return n > 1 ? n : 1;
+}
+
+/* Returns the length of the first GIF in `data`, a run's standard output.
+   That's all of `data` unless `*max_gifs`, which this decrements, allows
+   another GIF to follow. */
+static size_t stdout_gif_length(const char* data, size_t len, int* max_gifs) {
+    gc_file gf;
+    size_t n = len;
+    if (*max_gifs > 1 && fuzz_is_gif(data, len)) {
+        gc_parse((const uint8_t*) data, len, &gf);
+        if (gf.length && fuzz_is_gif(data + gf.length, len - gf.length))
+            n = gf.length;
+        gc_free(&gf);
+    }
+    --*max_gifs;
+    return n;
+}
+
 static void check_snapshot(const run_spec* spec, const snapshot* snap) {
+    const char* out = snap->out;
+    size_t out_len = snap->out_len, n;
+    int max_gifs = max_stdout_gifs(spec);
     int i;
     if (snap->status != 0 && snap->status != 1 && snap->status != -1)
         fuzz_failed("gifsicle_main returned %d", snap->status);
-    check_gif("<stdout>", snap->out, snap->out_len);
+    do {
+        n = stdout_gif_length(out, out_len, &max_gifs);
+        check_gif("<stdout>", out, n);
+        out += n;
+        out_len -= n;
+    } while (out_len);
     for (i = 0; i < snap->nfiles; ++i)
         if (!fuzz_unchanged_input(spec, &snap->files[i]))
             check_gif(snap->files[i].name, snap->files[i].data, snap->files[i].len);
@@ -732,8 +771,20 @@ static void check_same_outputs(const snapshot* a, const snapshot* b,
     if (fuzz_is_gif(a->out, a->out_len) || fuzz_is_gif(b->out, b->out_len)) {
         if (!fuzz_is_gif(a->out, a->out_len) || !fuzz_is_gif(b->out, b->out_len))
             fuzz_failed("%s's stdout differs", what);
-        if (both_within_budget(a->out, a->out_len, b->out, b->out_len))
-            check_same_appearance("<stdout>", a->out, a->out_len, b->out, b->out_len);
+        if (both_within_budget(a->out, a->out_len, b->out, b->out_len)) {
+            const char *ao = a->out, *bo = b->out;
+            size_t alen = a->out_len, blen = b->out_len, an, bn;
+            int amax = max_stdout_gifs(spec), bmax = amax;
+            do {
+                an = stdout_gif_length(ao, alen, &amax);
+                bn = stdout_gif_length(bo, blen, &bmax);
+                check_same_appearance("<stdout>", ao, an, bo, bn);
+                ao += an, alen -= an;
+                bo += bn, blen -= bn;
+            } while (alen && blen);
+            if (alen || blen)
+                fuzz_failed("%s's stdout differs", what);
+        }
     }
     for (i = 0; i < a->nfiles; ++i) {
         const dir_entry* ea = &a->files[i];
@@ -767,8 +818,11 @@ static void check_reprocessing(const run_spec* spec, const snapshot* snap,
     const dir_entry* out;
     int i, j;
 
-    if (fuzz_is_gif(snap->out, snap->out_len))
-        gif = snap->out, len = snap->out_len;
+    if (fuzz_is_gif(snap->out, snap->out_len)) {
+        int max_gifs = max_stdout_gifs(spec);
+        gif = snap->out;
+        len = stdout_gif_length(snap->out, snap->out_len, &max_gifs);
+    }
     for (i = 0; !gif && i < snap->nfiles; ++i)
         if (!fuzz_unchanged_input(spec, &snap->files[i])
             && fuzz_is_gif(snap->files[i].data, snap->files[i].len))

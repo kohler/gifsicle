@@ -268,6 +268,7 @@ const char* gc_parse(const uint8_t* data, size_t len, gc_file* gf) {
         else
             return "unknown block type";
     }
+    gf->length = (size_t) (r.p - data);
     if (r.p != r.end)
         return "data after GIF trailer";
     return NULL;

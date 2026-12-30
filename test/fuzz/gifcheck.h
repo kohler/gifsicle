@@ -34,6 +34,8 @@ typedef struct {
     int loopcount;              /* from a NETSCAPE2.0 extension; -1 if none */
     int nimages;
     gc_image* images;
+    size_t length;              /* bytes through the trailer; 0 if gc_parse
+                                   didn't get that far */
 } gc_file;
 
 /* Parse and fully decode `data`. Returns NULL on success, or a static
