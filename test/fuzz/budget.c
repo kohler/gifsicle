@@ -15,22 +15,39 @@
    exceed the budget skips it and sets fuzz_over_budget, and runner.c
    ignores the run. Wrappers of operations that use the screen size first
    call Gif_CalculateScreenSize(gfs, 0), as those operations do, so a run
-   within the budget behaves exactly as it would otherwise. */
+   within the budget behaves exactly as it would otherwise.
+
+   A command can run an operation many times: once per input in batch mode
+   (and it can name an input repeatedly), or once per frame in explode
+   mode. So the budget covers a run's total work of each kind. */
 
 #include <config.h>
 #include "runner.h"
 #include "gifsicle.h"
+#include <string.h>
 
 int fuzz_over_budget;
 
+/* The run's work so far, in pixels, by kind. */
+enum { work_unoptimize, work_resize_from, work_resize_to, work_optimize,
+       work_colormap, nwork };
+static unsigned long long work[nwork];
+
+void fuzz_budget_reset(void) {
+    memset(work, 0, sizeof(work));
+    fuzz_over_budget = 0;
+}
+
 /* Return 1 if a gfs->nimages-frame stream with a w x h screen is too
-   expensive to resize, optimize, or unoptimize. Unoptimizing makes every
-   frame screen-sized, and the optimizer and the resizer do work
-   proportional to the screen size for every frame. */
-static int over_budget(const Gif_Stream* gfs, unsigned long w, unsigned long h) {
+   expensive to resize, optimize, or unoptimize, given the run's earlier
+   work of that `kind`. Unoptimizing makes every frame screen-sized, and
+   the optimizer and the resizer do work proportional to the screen size
+   for every frame. */
+static int over_budget(int kind, const Gif_Stream* gfs,
+                       unsigned long w, unsigned long h) {
     unsigned long long px = (unsigned long long) w * h;
     if (px > FUZZ_MAX_FRAME_PIXELS
-        || px * (unsigned) gfs->nimages > FUZZ_MAX_SCREEN_WORK) {
+        || (work[kind] += px * (unsigned) gfs->nimages) > FUZZ_MAX_SCREEN_WORK) {
         fuzz_over_budget = 1;
         return 1;
     }
@@ -51,7 +68,7 @@ int gifsicle_fuzz_resize_stream(Gif_Stream* gfs, double new_width, double new_he
        other. With --resize-colors, the resizer can look up the color of
        every output pixel several times, so count that as more pixels. */
     if (gfs->nimages > 0 && w > 0 && h > 0) {
-        if (over_budget(gfs, w, h))
+        if (over_budget(work_resize_from, gfs, w, h))
             return -1;
         if (resize_dimensions(&nw, &nh, new_width, new_height, flags) == 0) {
             unsigned long work_h;
@@ -60,7 +77,7 @@ int gifsicle_fuzz_resize_stream(Gif_Stream* gfs, double new_width, double new_he
                 nh = nh > h ? nh : h;
             }
             work_h = (unsigned long) nh * (scale_colors > 0 ? 4 : 1);
-            if (over_budget(gfs, nw, work_h))
+            if (over_budget(work_resize_to, gfs, nw, work_h))
                 return -1;
         }
     }
@@ -71,13 +88,13 @@ int gifsicle_fuzz_resize_stream(Gif_Stream* gfs, double new_width, double new_he
 void gifsicle_fuzz_optimize_fragments(Gif_Stream* gfs, const Gt_OutputData* od,
                                       int huge_stream) {
     Gif_CalculateScreenSize(gfs, 0);
-    if (!over_budget(gfs, gfs->screen_width, gfs->screen_height))
+    if (!over_budget(work_optimize, gfs, gfs->screen_width, gfs->screen_height))
         optimize_fragments(gfs, od, huge_stream);
 }
 
 int gifsicle_fuzz_full_unoptimize(Gif_Stream* gfs, int flags) {
     Gif_CalculateScreenSize(gfs, 0);
-    if (over_budget(gfs, gfs->screen_width, gfs->screen_height))
+    if (over_budget(work_unoptimize, gfs, gfs->screen_width, gfs->screen_height))
         return 1;
     return Gif_FullUnoptimize(gfs, flags);
 }
@@ -97,7 +114,7 @@ void gifsicle_fuzz_colormap_stream(Gif_Stream* gfs, Gif_Colormap* new_cm,
         || od->dither_type == dither_floyd_steinberg
         || od->dither_type == dither_atkinson)
         px *= 8;
-    if (px > FUZZ_MAX_TOTAL_PIXELS)
+    if ((work[work_colormap] += px) > FUZZ_MAX_TOTAL_PIXELS)
         fuzz_over_budget = 1;
     else
         colormap_stream(gfs, new_cm, od, allow_shrink);

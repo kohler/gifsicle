@@ -146,9 +146,10 @@ GIFs aren't bugs. Command lines can also legitimately ask for huge outputs
 `gifsicle.c` is compiled with `GIFSICLE_FUZZ_HOOK_CALLS`, which routes its
 calls to `resize_stream`, `optimize_fragments`, and `Gif_FullUnoptimize`
 through `budget.c`. If the screen such an operation works on would exceed
-2^20 pixels, or 2^24 pixels summed over the frames, the wrapper skips the
-operation and the target ignores the run. Runs within the budget behave
-exactly as before.
+2^20 pixels, or 2^24 pixels summed over the frames and over the run's
+operations of that kind (batch mode runs them once per input, explode mode
+once per frame), the wrapper skips the operation and the target ignores the
+run. Runs within the budget behave exactly as before.
 
 `runner.c` writes the input files into a private scratch directory and calls
 `gifsicle_main()` there. `inprocess.h` gives gifsicle an empty stdin, captures

@@ -21,7 +21,8 @@ extern "C" {
 /* Resource budget. Input GIFs must fit (fuzz_within_budget). So must the
    screens that gifsicle resizes, optimizes, or unoptimizes (budget.c):
    resizing produces, and unoptimizing reaches, nimages screen-sized
-   frames. */
+   frames. The work limits apply to a whole run, which can process several
+   inputs. */
 #define FUZZ_MAX_IMAGES         64
 #define FUZZ_MAX_FRAME_PIXELS   (1UL << 20)     /* also screens */
 #define FUZZ_MAX_TOTAL_PIXELS   (1UL << 22)
@@ -29,6 +30,8 @@ extern "C" {
 
 /* Set by budget.c when a run tried to exceed the budget. */
 extern int fuzz_over_budget;
+/* Call before each run. */
+void fuzz_budget_reset(void);
 
 /* A gifsicle command and its input files. Owns its strings and data. */
 typedef struct {

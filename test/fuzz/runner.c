@@ -444,7 +444,7 @@ static void run_once(const run_spec* spec, snapshot* snap) {
     gifsicle_fuzz_stdout = open_memstream(&snap->out, &snap->out_len);
     gifsicle_fuzz_stderr = open_memstream(&snap->err, &snap->err_len);
     clearerr(gifsicle_fuzz_stdin);
-    fuzz_over_budget = 0;
+    fuzz_budget_reset();
     nwritten = reread_output = 0;
 
     if (setjmp(fatal_jmp)) {
